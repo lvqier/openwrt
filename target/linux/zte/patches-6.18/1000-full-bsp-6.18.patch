@@ -26416,10 +26416,10 @@ index 0000000000000000000000000000000000000000..9c9f98632c76a6f1be3fa209038c3730
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/net/ethernet/zte/zx279133-host.c b/drivers/net/ethernet/zte/zx279133-host.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..0106cf8cae1d49d35d9a45235205179c639cd88f
+index 0000000000000000000000000000000000000000..0fc42f5123beba391ee8b9ad86da7c220110a5f5
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279133-host.c
-@@ -0,0 +1,2053 @@
+@@ -0,0 +1,2083 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/* Existing VID0 SDT9 Host format and shared ZCAM ownership for NPPT. */
 +#include <linux/bitmap.h>
@@ -27555,6 +27555,36 @@ index 0000000000000000000000000000000000000000..0106cf8cae1d49d35d9a45235205179c
 +	}
 +}
 +
++void zx279133_hosts_touch_l2br_mac(struct zx279133_host_manager *manager,
++				   const u8 *mac)
++{
++	unsigned long now;
++	u16 i;
++
++	if (!manager || !manager->l2_fdb_cache || !mac || in_hardirq())
++		return;
++
++	now = jiffies;
++	rcu_read_lock();
++	spin_lock_bh(&manager->event_lock);
++	for (i = 0; i < ZX279133_L2_FDB_CACHE_MAX; i++) {
++		struct zx279133_l2_fdb_rec *r = &manager->l2_fdb_cache[i];
++		struct net_device *br_dev;
++
++		if (!r->used || !ether_addr_equal(r->mac, mac))
++			continue;
++		r->last_seen = now;
++		r->aged_in_sw = false;
++		if (r->is_static || r->br_ifindex <= 0)
++			continue;
++		br_dev = dev_get_by_index_rcu(&init_net, r->br_ifindex);
++		if (br_dev)
++			br_fdb_refresh_offload_rcu(br_dev, r->mac, r->vid);
++	}
++	spin_unlock_bh(&manager->event_lock);
++	rcu_read_unlock();
++}
++
 +bool zx279133_hosts_active(struct zx279133_host_manager *manager)
 +{
 +	bool active;
@@ -28475,10 +28505,10 @@ index 0000000000000000000000000000000000000000..0106cf8cae1d49d35d9a45235205179c
 +}
 diff --git a/drivers/net/ethernet/zte/zx279133-host.h b/drivers/net/ethernet/zte/zx279133-host.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..56af2fd8c64d44e9bd28fa04fb0713c12eb50c55
+index 0000000000000000000000000000000000000000..5293673b5b75c3d383ed1dc2801963a9be532315
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279133-host.h
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,101 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +#ifndef _ZX279133_HOST_H
 +#define _ZX279133_HOST_H
@@ -28541,6 +28571,9 @@ index 0000000000000000000000000000000000000000..56af2fd8c64d44e9bd28fa04fb0713c1
 +bool zx279133_nppt_wifi_sta_on_vport(struct zte_nppt *np,
 +				     u16 vport, const u8 *mac);
 +void zx279133_nppt_wifi_note_sta_active(struct zte_nppt *np, const u8 *mac);
++void zx279133_hosts_touch_l2br_mac(struct zx279133_host_manager *manager,
++				   const u8 *mac);
++void zx279133_nppt_touch_l2br_mac(struct zte_nppt *np, const u8 *mac);
 +unsigned int zx279133_nppt_wifi_sta_snapshot(struct zte_nppt *np,
 +					     struct zx279133_wifi_sta_snap *out,
 +					     unsigned int max_entries);
@@ -28579,10 +28612,10 @@ index 0000000000000000000000000000000000000000..56af2fd8c64d44e9bd28fa04fb0713c1
 +#endif
 diff --git a/drivers/net/ethernet/zte/zx279133-idm.c b/drivers/net/ethernet/zte/zx279133-idm.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..a8750ba00ee87028971a9738fac99f3e884f90be
+index 0000000000000000000000000000000000000000..85be83bd219fb122b9f715e7270ca2df799e511d
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279133-idm.c
-@@ -0,0 +1,3975 @@
+@@ -0,0 +1,3978 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +
 +#include <linux/dma-mapping.h>
@@ -30632,9 +30665,12 @@ index 0000000000000000000000000000000000000000..a8750ba00ee87028971a9738fac99f3e
 +							.source_port = source_port,
 +							.reorder_flag = reorder_flag ? 1U : 0U,
 +							.low_power_flag = low_power_flag ? 1U : 0U,
++							.queue_id = (u8)queue,
 +						};
 +
++						spin_lock_bh(&eth->wifi_rx_trap_lock);
 +						trap_cb(trap_priv, &tinfo, skb);
++						spin_unlock_bh(&eth->wifi_rx_trap_lock);
 +					} else {
 +						dev_kfree_skb_any(skb);
 +					}
@@ -39581,10 +39617,10 @@ index 0000000000000000000000000000000000000000..63d5eefb7cc78d95e4f611dbf6dd49a2
 +#endif /* _ZX279133_MCAST_H */
 diff --git a/drivers/net/ethernet/zte/zx279133-meter.c b/drivers/net/ethernet/zte/zx279133-meter.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..deefddca1502f188c8a7be445ef5b5846363a6e7
+index 0000000000000000000000000000000000000000..a00dccc62121f5de2a4b358eaf672d2223da143c
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279133-meter.c
-@@ -0,0 +1,925 @@
+@@ -0,0 +1,967 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Managed PLCR leases:
@@ -39881,6 +39917,12 @@ index 0000000000000000000000000000000000000000..deefddca1502f188c8a7be445ef5b584
 +	for (i = 0; i < METER_LEAF_EXT_END; i++)
 +		if (p->buckets[i].used)
 +			return -EBUSY;
++	if (!eth || !eth->hardware_prepared) {
++		bitmap_zero(p->wifi_slot_used, ZX279133_WIFI_AQL_SLOTS);
++		bitmap_zero(p->wifi_profile_used, ZTE_NPPT_PLCR_PROFILES);
++		memset(p->wifi_tier_refs, 0, sizeof(p->wifi_tier_refs));
++		p->wifi_active_profiles = 0;
++	}
 +	p->cursor_fast = 0;
 +	p->cursor_ext = METER_BASE_BUCKETS;
 +	return 0;
@@ -40324,11 +40366,41 @@ index 0000000000000000000000000000000000000000..deefddca1502f188c8a7be445ef5b584
 +}
 +EXPORT_SYMBOL_GPL(zte_nppt_meter_flow_id);
 +
++/*
++ * 12-profile Wi-Fi PLCR 520..647 tier ladder:
++ *  - Tier 0 (512 kbps, 8 KiB CBS): [BH-1] STA Power-Save anti-flood trickle
++ *  - Tiers 1..11 (5 Mbps .. 1.6 Gbps, >= 64 KiB CBS): [P0-1] adaptive AQL
++ */
 +static const u32 meter_wifi_aql_tiers_kbps[METER_WIFI_RESERVED_PROFILES] = {
-+	15000U,   30000U,   60000U,   100000U,
-+	180000U,  300000U,  450000U,  650000U,
-+	900000U,  1200000U, 1600000U, 2200000U,
++	512U,     5000U,    15000U,   30000U,
++	60000U,   100000U,  180000U,  300000U,
++	450000U,  650000U,  950000U,  1600000U,
 +};
++
++static void meter_wifi_build_profile(struct zx279133_eth *eth, u8 tier,
++				     struct zte_nppt_plcr_profile *out)
++{
++	u64 cir_tok, cbs;
++
++	cir_tok = max_t(u64,
++			div_u64((u64)meter_wifi_aql_tiers_kbps[tier] * 1000ULL,
++				zx279133_meter_unit_bps(eth)),
++			1ULL);
++	if (cir_tok > 0x3ffffULL)
++		cir_tok = 0x3ffffULL;
++	if (tier == 0U)
++		cbs = 8192ULL; /* >= 5*MTU wake burst, caps multi-PS burst */
++	else
++		cbs = min_t(u64, max_t(u64, cir_tok * (64ULL * 26ULL),
++				       65536ULL),
++			    0x7ffffffULL);
++	*out = (struct zte_nppt_plcr_profile) {
++		.cir = (u32)cir_tok,
++		.cbs = (u32)cbs,
++		.cd_mode = 2,
++		.cm_flag = 1,
++	};
++}
 +
 +static u8 meter_wifi_pick_tier(u32 rate_kbps)
 +{
@@ -40374,7 +40446,6 @@ index 0000000000000000000000000000000000000000..deefddca1502f188c8a7be445ef5b584
 +	u16 flow_id = ZX279133_WIFI_AQL_FLOW_BASE + (u16)sta_slot;
 +	bool had_old, alloc_prof = false;
 +	u8 tier, old_tier = 0, pid;
-+	u64 cir_tok, cbs;
 +	unsigned int i;
 +	int ret;
 +
@@ -40410,15 +40481,36 @@ index 0000000000000000000000000000000000000000..deefddca1502f188c8a7be445ef5b584
 +	}
 +
 +	tier = meter_wifi_pick_tier(rate_kbps);
++	meter_wifi_build_profile(eth, tier, &wanted);
 +	had_old = test_bit(sta_slot, p->wifi_slot_used);
 +	if (had_old) {
 +		old_tier = p->wifi_slot_tier[sta_slot];
-+		if (old_tier == tier)
-+			return 0;
++		if (old_tier == tier && p->wifi_tier_refs[tier] > 0) {
++			u8 cur_pid = p->wifi_tier_profile[tier];
++
++			if (!zx279133_native_plcr_binding_get(eth, flow_id,
++							      &binding) &&
++			    binding.enabled && binding.profile == cur_pid &&
++			    !zx279133_native_plcr_profile_get(eth, cur_pid,
++							      &actual) &&
++			    meter_profile_equal(&actual, &wanted))
++				return 0;
++		}
 +	}
 +
 +	if (p->wifi_tier_refs[tier] > 0) {
 +		pid = p->wifi_tier_profile[tier];
++		if (zx279133_native_plcr_profile_get(eth, pid, &actual) ||
++		    !meter_profile_equal(&actual, &wanted)) {
++			ret = zx279133_native_plcr_profile_set(eth, pid,
++							       &wanted);
++			if (ret)
++				return ret;
++			ret = zx279133_native_plcr_profile_get(eth, pid,
++							       &actual);
++			if (ret || !meter_profile_equal(&actual, &wanted))
++				return ret ? ret : -EIO;
++		}
 +	} else {
 +		u32 ext_used = bitmap_weight(p->external_profiles,
 +					     ZTE_NPPT_PLCR_PROFILES);
@@ -40444,20 +40536,6 @@ index 0000000000000000000000000000000000000000..deefddca1502f188c8a7be445ef5b584
 +						    false);
 +		if (ret)
 +			return ret;
-+		cir_tok = max_t(u64,
-+				div_u64((u64)meter_wifi_aql_tiers_kbps[tier] *
-+					1000ULL, zx279133_meter_unit_bps(eth)),
-+				1ULL);
-+		if (cir_tok > 0x3ffffULL)
-+			cir_tok = 0x3ffffULL;
-+		cbs = min_t(u64, max_t(u64, cir_tok * (64ULL * 26ULL), 65536ULL),
-+			    0x7ffffffULL);
-+		wanted = (struct zte_nppt_plcr_profile) {
-+			.cir = (u32)cir_tok,
-+			.cbs = (u32)cbs,
-+			.cd_mode = 2,
-+			.cm_flag = 1,
-+		};
 +		ret = zx279133_native_plcr_profile_set(eth, pid, &wanted);
 +		if (ret)
 +			return ret;
@@ -45595,10 +45673,10 @@ index 0000000000000000000000000000000000000000..4be9ac3fd3c8d5838de3aecc1207169f
 +};
 diff --git a/drivers/net/ethernet/zte/zx279133-np.c b/drivers/net/ethernet/zte/zx279133-np.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..ea9e3ad9731c6a5f962a1a344b364aaa8c992ecd
+index 0000000000000000000000000000000000000000..44ade6da384a728ba77f7cfbfff6ebd7ccf42b41
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279133-np.c
-@@ -0,0 +1,13090 @@
+@@ -0,0 +1,13100 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +
 +#include <linux/bitfield.h>
@@ -53583,7 +53661,10 @@ index 0000000000000000000000000000000000000000..ea9e3ad9731c6a5f962a1a344b364aaa
 +	writel(0U, eth->base + ZTE_REORDER_AMSDU_MISS_EN0);
 +	writel(0U, eth->base + ZTE_REORDER_AMSDU_MISS_EN1);
 +	tu = readl(eth->base + ZTE_REORDER_TU_TIME) & 0xffffU;
-+	if (!tu) {
++	if (tu != 0x400U) {
++		dev_info(eth->dev,
++			 "Hardware BA Reorder normalizing TU_TIME from %#x to 0x400\n",
++			 tu);
 +		tu = 0x400U;
 +		writel(tu, eth->base + ZTE_REORDER_TU_TIME);
 +	}
@@ -53881,7 +53962,9 @@ index 0000000000000000000000000000000000000000..ea9e3ad9731c6a5f962a1a344b364aaa
 + *     cleanly to the free pool.
 + */
 +int zx279133_np_reorder_downgrade_ba_locked(struct zx279133_eth *eth, u8 baid,
-+					    u16 *out_ssn, bool *out_vld)
++					    u16 *out_pre_ssn, bool *out_pre_vld,
++					    u16 *out_post_ssn,
++					    bool *out_post_vld)
 +{
 +	u32 sta_off = (baid < 32U) ? ZTE_REORDER_STA_31_0 :
 +				     ZTE_REORDER_STA_63_32;
@@ -53892,10 +53975,14 @@ index 0000000000000000000000000000000000000000..ea9e3ad9731c6a5f962a1a344b364aaa
 +	int ret = 0;
 +
 +	lockdep_assert_held(&eth->datapath_lock);
-+	if (out_ssn)
-+		*out_ssn = 0;
-+	if (out_vld)
-+		*out_vld = false;
++	if (out_pre_ssn)
++		*out_pre_ssn = 0;
++	if (out_pre_vld)
++		*out_pre_vld = false;
++	if (out_post_ssn)
++		*out_post_ssn = 0;
++	if (out_post_vld)
++		*out_post_vld = false;
 +
 +	spin_lock_bh(&eth->wifi_reorder_lock);
 +	if (!eth->hardware_prepared || !eth->wifi_reorder_enabled) {
@@ -53924,16 +54011,17 @@ index 0000000000000000000000000000000000000000..ea9e3ad9731c6a5f962a1a344b364aaa
 +		post_ssn = (u16)(((((u64)d1 << 32) | d0) >> 21) & 0xfffU);
 +	}
 +
++	if (pre_vld) {
++		if (out_pre_ssn)
++			*out_pre_ssn = pre_ssn;
++		if (out_pre_vld)
++			*out_pre_vld = true;
++	}
 +	if (post_vld) {
-+		if (out_ssn)
-+			*out_ssn = post_ssn;
-+		if (out_vld)
-+			*out_vld = true;
-+	} else if (pre_vld) {
-+		if (out_ssn)
-+			*out_ssn = pre_ssn;
-+		if (out_vld)
-+			*out_vld = true;
++		if (out_post_ssn)
++			*out_post_ssn = post_ssn;
++		if (out_post_vld)
++			*out_post_vld = true;
 +	}
 +
 +	val = BIT(31) | ((u32)(baid & 0x3fU) << 25) |
@@ -58691,10 +58779,10 @@ index 0000000000000000000000000000000000000000..ea9e3ad9731c6a5f962a1a344b364aaa
 +}
 diff --git a/drivers/net/ethernet/zte/zx279133-offload-api.c b/drivers/net/ethernet/zte/zx279133-offload-api.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..d5689ee7c95498b135cee4c57ea3db0b0c023748
+index 0000000000000000000000000000000000000000..012e261dbb89c9bbfc3a9b050fca4c14e4dd6a18
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279133-offload-api.c
-@@ -0,0 +1,5573 @@
+@@ -0,0 +1,5580 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/* NPPT supplier, optional client registration and hardware access boundary. */
 +#include <linux/iopoll.h>
@@ -62029,6 +62117,13 @@ index 0000000000000000000000000000000000000000..d5689ee7c95498b135cee4c57ea3db0b
 +	mutex_unlock(&np->access);
 +}
 +
++void zx279133_nppt_touch_l2br_mac(struct zte_nppt *np, const u8 *mac)
++{
++	if (!np || !np->hosts)
++		return;
++	zx279133_hosts_touch_l2br_mac(np->hosts, mac);
++}
++
 +/*
 + * Lockless RCU bridge FDB lookup via ndo_fill_forward_path() (no ASSERT_RTNL).
 + * Also filters out local bridge and enslaved port MACs (BR_FDB_LOCAL entries
@@ -64952,10 +65047,10 @@ index 0000000000000000000000000000000000000000..bdefa1e11c9b9c5620e2e31dc2887f72
 +#endif
 diff --git a/drivers/net/ethernet/zte/zx279133-offload.c b/drivers/net/ethernet/zte/zx279133-offload.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..570fc682cb4e2163488c74c9c5e8241be4be45c9
+index 0000000000000000000000000000000000000000..e084a667c46983174bb258ec1be83095389dfd8e
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279133-offload.c
-@@ -0,0 +1,6133 @@
+@@ -0,0 +1,6226 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/* ZTE ZX279133 NPPT IPv4/IPv6 flow-table offload. */
 +
@@ -65665,6 +65760,78 @@ index 0000000000000000000000000000000000000000..570fc682cb4e2163488c74c9c5e8241b
 +static bool tun_sw_members;
 +module_param(tun_sw_members, bool, 0644);
 +MODULE_PARM_DESC(tun_sw_members, "Let /dev/net/tun netdevs join a hardware flowtable as software-only members (default: N)");
++
++static bool wifi_light_wmm = true;
++static void zx279133_wifi_light_wmm_resync_all(void);
++
++static int zx279133_wifi_light_wmm_set(const char *val,
++				       const struct kernel_param *kp)
++{
++	bool old_v = READ_ONCE(wifi_light_wmm);
++	int ret = param_set_bool(val, kp);
++
++	if (ret || old_v == READ_ONCE(wifi_light_wmm))
++		return ret;
++	zx279133_wifi_light_wmm_resync_all();
++	return 0;
++}
++
++static const struct kernel_param_ops zx279133_wifi_light_wmm_ops = {
++	.set = zx279133_wifi_light_wmm_set,
++	.get = param_get_bool,
++};
++
++module_param_cb(wifi_light_wmm, &zx279133_wifi_light_wmm_ops,
++		&wifi_light_wmm, 0644);
++MODULE_PARM_DESC(wifi_light_wmm,
++		 "Promote unmarked DNS/NTP/DHCP/SSH Wi-Fi egress flows to WMM AC_VI via D-17b when full SQM is off (default: Y)");
++
++static bool zx279133_flow_is_light_wmm_port(u8 ip_proto, u16 port)
++{
++	if (ip_proto == IPPROTO_UDP)
++		return port == 53U || port == 123U ||
++		       port == 67U || port == 68U ||
++		       port == 546U || port == 547U;
++	if (ip_proto == IPPROTO_TCP)
++		return port == 53U || port == 853U || port == 22U;
++	return false;
++}
++
++static void zx279133_flow_apply_wifi_light_wmm_ext(struct zte_nppt *np,
++						   struct zx279133_flow_spec *spec,
++						   bool split)
++{
++	u16 sp, dp;
++
++	(void)np;
++	if (!READ_ONCE(wifi_light_wmm) || split)
++		return;
++	if (!spec->multi_port ||
++	    (spec->egress != ZX279133_FLOW_PORT_LAN && !spec->wan_egress_ssch) ||
++	    spec->gemport < 16U || spec->gemport > 46U)
++		return;
++	if (spec->data.prio_explicit || spec->data.traffic_class_set ||
++	    spec->data.companion_lan)
++		return;
++
++	sp = ntohs(spec->data.tuple.src_port);
++	dp = ntohs(spec->data.tuple.dst_port);
++	if (!zx279133_flow_is_light_wmm_port(spec->ip_proto, sp) &&
++	    !zx279133_flow_is_light_wmm_port(spec->ip_proto, dp))
++		return;
++
++	/* D-17b Q2 maps to WMM AC_VI (never AC_VO, preventing AC_BE starvation). */
++	spec->data.egress_queue = 2U;
++	spec->data.prio_queue = 2U;
++	spec->wifi_sqm_qos = true;
++}
++
++static void zx279133_flow_apply_wifi_light_wmm(struct zte_nppt *np,
++					       struct zx279133_flow_spec *spec)
++{
++	zx279133_flow_apply_wifi_light_wmm_ext(np, spec,
++					       zte_nppt_qos_split_enabled(np));
++}
 +
 +static const char * const zx279133_sw_member_kinds[] = {
 +	"wireguard", "xfrm", "ovpn", "vti", "vti6",
@@ -67364,6 +67531,8 @@ index 0000000000000000000000000000000000000000..570fc682cb4e2163488c74c9c5e8241b
 +			return ret;
 +		}
 +	}
++
++	zx279133_flow_apply_wifi_light_wmm(offload->np, spec);
 +
 +	if (!*ipv6 && xlate->src_addr != data->tuple.src_addr) {
 +		if (*ingress != ZX279133_FLOW_PORT_LAN || !xlate->src_addr ||
@@ -70048,6 +70217,9 @@ index 0000000000000000000000000000000000000000..570fc682cb4e2163488c74c9c5e8241b
 +			new_spec.data.egress_queue =
 +				zx279133_companion_lan_queue(offload->np,
 +							     &new_spec.data);
++		if (!evict_ext_police)
++			zx279133_flow_apply_wifi_light_wmm_ext(offload->np,
++							       &new_spec, split);
 +		zx279133_fttr_flow_queue(&new_spec);
 +		if (zx279133_flow_spec_equal(&entry->spec, &new_spec))
 +			continue;
@@ -70169,6 +70341,22 @@ index 0000000000000000000000000000000000000000..570fc682cb4e2163488c74c9c5e8241b
 +	}
 +	mutex_unlock(&zx279133_offload_instances_lock);
 +	return o;
++}
++
++static void zx279133_wifi_light_wmm_resync_all(void)
++{
++	struct zx279133_flow_offload *o = zx279133_ctl_acquire_offload();
++
++	if (!o)
++		return;
++	if (!zte_nppt_begin(o->np)) {
++		mutex_lock(&o->lock);
++		if (!READ_ONCE(o->detached))
++			zx279133_offload_recalc_queues_locked(o, false);
++		mutex_unlock(&o->lock);
++		zte_nppt_end(o->np);
++	}
++	kref_put(&o->ref, zx279133_offload_release);
 +}
 +
 +struct zx279133_ctl_fpriv {
@@ -98797,10 +98985,10 @@ index 0000000000000000000000000000000000000000..8b0cf60304f6f46297acdd41c5d608ab
 +#endif /* _ZX279133_TCF_H */
 diff --git a/drivers/net/ethernet/zte/zx279133-tm.c b/drivers/net/ethernet/zte/zx279133-tm.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..e4805ea8b59f505a7306cdbab234eef7baf4e9c8
+index 0000000000000000000000000000000000000000..12c52bb457d62427a5a6be20a13f4c4e5896ff37
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279133-tm.c
-@@ -0,0 +1,1775 @@
+@@ -0,0 +1,1785 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +
 +#include <linux/bitfield.h>
@@ -99302,8 +99490,18 @@ index 0000000000000000000000000000000000000000..e4805ea8b59f505a7306cdbab234eef7
 +		in_max = 0x0834;
 +		out_max = 0x0c00;
 +		if (q >= 320 && q < 360) {
-+			in_guard = 0x40;
-+			in_max = 0x0200;
++			if (!eth->is_zx279132) {
++				/*
++				 * Keep wired SSCH bursts in the external DDR BMU
++				 * pool so they do not starve the 135-entry shared
++				 * internal SRAM pool.
++				 */
++				in_guard = 0;
++				in_max = 0;
++			} else {
++				in_guard = 0x40;
++				in_max = 0x0200;
++			}
 +			out_max = 0x0e00;
 +		} else if (q >= 360 && q < 376) {
 +			in_guard = 0x80;
@@ -101546,10 +101744,10 @@ index 0000000000000000000000000000000000000000..fb77bbec10189cb5b6bc3d41aa8050ea
 +#endif
 diff --git a/drivers/net/ethernet/zte/zx279133-wifi.c b/drivers/net/ethernet/zte/zx279133-wifi.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..15d401ef56ce272f15910d8e15d80e9dceef65fc
+index 0000000000000000000000000000000000000000..854720a24179b9e37bcf8f78a27ed916430738d6
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279133-wifi.c
-@@ -0,0 +1,4952 @@
+@@ -0,0 +1,5118 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * ZTE ZX279133 / ZX279132 unified WLAN vport & WLTBL hardware offload manager
@@ -101611,10 +101809,59 @@ index 0000000000000000000000000000000000000000..15d401ef56ce272f15910d8e15d80e9d
 +static atomic_t zx279133_wifi_static_key_refs = ATOMIC_INIT(0);
 +static bool wifi_wmm_qos = true;
 +static bool wifi_d15_en;
-+static bool wifi_sta_aql_en;
-+module_param(wifi_sta_aql_en, bool, 0644);
++static bool wifi_sta_aql_en = true;
++static atomic64_t wifi_aql_set_calls = ATOMIC64_INIT(0);
++static atomic64_t wifi_aql_clear_calls = ATOMIC64_INIT(0);
++static atomic64_t wifi_aql_slot_overflows = ATOMIC64_INIT(0);
++static atomic64_t wifi_hw_fdb_refreshes = ATOMIC64_INIT(0);
++
++static int zx279133_wifi_sta_aql_en_set(const char *val,
++					const struct kernel_param *kp)
++{
++	struct zx279133_eth *eth;
++	bool old_v = READ_ONCE(wifi_sta_aql_en);
++	unsigned long flags;
++	unsigned int i;
++	bool dirty = false;
++	int ret = param_set_bool(val, kp);
++
++	if (ret || old_v == READ_ONCE(wifi_sta_aql_en))
++		return ret;
++
++	rcu_read_lock();
++	eth = rcu_dereference(zx279133_wifi_primary_eth);
++	if (eth) {
++		spin_lock_irqsave(&eth->wifi_sta_lock, flags);
++		for_each_set_bit(i, eth->wifi_wcid_valid,
++				 ZX279133_WIFI_MAX_WCIDS) {
++			struct zx279133_wifi_sta_entry *sta = &eth->wifi_stas[i];
++
++			if (!sta->valid)
++				continue;
++			if (sta->dl_aql_kbps > 0U || sta->dl_aql_hw_kbps > 0U ||
++			    sta->dl_plcr_en) {
++				sta->dirty = true;
++				dirty = true;
++			}
++		}
++		spin_unlock_irqrestore(&eth->wifi_sta_lock, flags);
++		if (dirty)
++			mod_delayed_work(system_percpu_wq,
++					 &eth->wifi_sta_work, 0);
++	}
++	rcu_read_unlock();
++	return 0;
++}
++
++static const struct kernel_param_ops zx279133_wifi_sta_aql_en_ops = {
++	.set = zx279133_wifi_sta_aql_en_set,
++	.get = param_get_bool,
++};
++
++module_param_cb(wifi_sta_aql_en, &zx279133_wifi_sta_aql_en_ops,
++		&wifi_sta_aql_en, 0644);
 +MODULE_PARM_DESC(wifi_sta_aql_en,
-+		 "Phase 2 U-01: Enable PPU PLCR 520..647 Per-STA hardware AQL (default=0)");
++		 "Enable PPU PLCR 520..647 Per-STA hardware AQL & PS anti-flood clamp (default=Y)");
 +static bool wifi_tun_woe_tx;
 +module_param(wifi_tun_woe_tx, bool, 0644);
 +MODULE_PARM_DESC(wifi_tun_woe_tx,
@@ -102195,9 +102442,17 @@ index 0000000000000000000000000000000000000000..15d401ef56ce272f15910d8e15d80e9d
 +	return !strncmp(dev->name, "apcli", 5);
 +}
 +
++/*
++ * PPU D-17b (PC 10852..10870) inspects BOTH global SDT 0x64 BIT(28) (WMM_QOS)
++ * AND per-flow SPR[16][24] (fast[29] BIT(0)). Flows with SPR[16][24]==0
++ * (including all L2 bridged frames and unmarked bulk L3 flows) jump directly
++ * to PC 10869 -> 4887 (stock IP DSCP precedence -> WMM AC), so enabling
++ * global WMM_QOS independently of full SQM qos_split allows lightweight
++ * interactive-flow AC_VI tagging without affecting bulk flows or benchmarks.
++ */
 +bool zx279133_wifi_wmm_qos_enabled(void)
 +{
-+	return READ_ONCE(wifi_wmm_qos) && zx279133_qos_split_enabled();
++	return READ_ONCE(wifi_wmm_qos);
 +}
 +
 +bool zx279133_wifi_compute_is_wan(struct net_device *dev)
@@ -103108,6 +103363,62 @@ index 0000000000000000000000000000000000000000..15d401ef56ce272f15910d8e15d80e9d
 +	}
 +}
 +
++/*
++ * O(1) WCID-verified pure-L2 Bridge FDB keepalive hook: invoked ONLY when
++ * genuine hardware TX_FREE / WTBL RX airtime positive deltas are observed
++ * (rate-limited by caller), preventing 300s br-lan FDB aging stalls on 0-CPU
++ * L2 WOE streams without ever extending FDB lifetime of silent/offline STAs.
++ */
++void zte_wifi_note_sta_hw_active(u16 wcid, u8 vport, const u8 *mac)
++{
++	struct zx279133_eth *eth;
++	struct net_device *ndev, *br_dev;
++	unsigned long flags, now;
++	bool matched = false;
++
++	if (wcid >= ZX279133_WIFI_MAX_WCIDS ||
++	    vport < ZX279133_WIFI_VPORT_BASE ||
++	    vport > ZX279133_WIFI_VPORT_MAX ||
++	    !mac || !is_valid_ether_addr(mac))
++		return;
++
++	now = jiffies;
++	rcu_read_lock();
++	eth = rcu_dereference(zx279133_wifi_primary_eth);
++	if (eth && READ_ONCE(eth->wifi_woe_hw_active)) {
++		struct zx279133_wifi_sta_entry *sta = &eth->wifi_stas[wcid];
++
++		spin_lock_irqsave(&eth->wifi_sta_lock, flags);
++		if (sta->valid && sta->vport == vport &&
++		    ether_addr_equal(sta->mac, mac)) {
++			WRITE_ONCE(sta->last_hw_active, now);
++			matched = true;
++		}
++		spin_unlock_irqrestore(&eth->wifi_sta_lock, flags);
++
++		if (matched) {
++			struct zte_nppt *np = READ_ONCE(eth->flow_offload);
++
++			ndev = zx279133_wifi_vport_ndev_rcu(eth, vport);
++			br_dev = ndev ? netdev_master_upper_dev_get_rcu(ndev) :
++					NULL;
++			if (br_dev) {
++				u16 vid = 0;
++
++				if (!br_vlan_enabled(br_dev) ||
++				    (!br_vlan_get_pvid_rcu(ndev, &vid) && vid > 0)) {
++					br_fdb_refresh_offload_rcu(br_dev, mac, vid);
++					atomic64_inc(&wifi_hw_fdb_refreshes);
++				}
++			}
++			if (np)
++				zx279133_nppt_touch_l2br_mac(np, mac);
++		}
++	}
++	rcu_read_unlock();
++}
++EXPORT_SYMBOL_GPL(zte_wifi_note_sta_hw_active);
++
 +bool zte_wifi_sta_is_hw_active(const u8 *mac, unsigned long max_age_jiffies)
 +{
 +	struct zx279133_eth *eth;
@@ -103981,12 +104292,19 @@ index 0000000000000000000000000000000000000000..15d401ef56ce272f15910d8e15d80e9d
 +		spin_lock_irqsave(&eth->wifi_sta_lock, flags);
 +		if (sta->valid && sta->vport == vport) {
 +			/* 7-bit SDT 0x6e dl_plcr_bucket[25:19] -> sta_slot < 128 */
-+			if (sta->sta_slot >= 128U)
++			if (sta->sta_slot >= 128U) {
++				if (rate_kbps > 0U)
++					atomic64_inc(&wifi_aql_slot_overflows);
 +				rate_kbps = 0;
++			}
 +			if (sta->dl_aql_kbps != rate_kbps) {
 +				sta->dl_aql_kbps = rate_kbps;
 +				sta->dirty = true;
 +				dirty = true;
++				if (rate_kbps > 0U)
++					atomic64_inc(&wifi_aql_set_calls);
++				else
++					atomic64_inc(&wifi_aql_clear_calls);
 +			}
 +			ret = 0;
 +		} else {
@@ -105034,6 +105352,7 @@ index 0000000000000000000000000000000000000000..15d401ef56ce272f15910d8e15d80e9d
 +					continue;
 +				zx279133_wifi_sta_hash_unlink_locked(other);
 +				other->valid = false;
++				other->dl_aql_kbps = 0U;
 +				__clear_bit(j, eth->wifi_wcid_valid);
 +				other->dirty = true;
 +				for (b = 0; b < ZTE_WOE_REORDER_MAX_BAIDS; b++) {
@@ -105091,6 +105410,8 @@ index 0000000000000000000000000000000000000000..15d401ef56ce272f15910d8e15d80e9d
 +				WRITE_ONCE(sta->last_hw_active, jiffies);
 +				goto out_unlock;
 +			}
++			if (!sta->valid || sta->vport != vport || !same_mac)
++				sta->dl_aql_kbps = 0U;
 +			sta->wcid = wcid;
 +			sta->vport = vport;
 +			sta->bss_idx = bss_idx;
@@ -105112,6 +105433,7 @@ index 0000000000000000000000000000000000000000..15d401ef56ce272f15910d8e15d80e9d
 +
 +			zx279133_wifi_sta_hash_unlink_locked(sta);
 +			sta->valid = false;
++			sta->dl_aql_kbps = 0U;
 +			__clear_bit(wcid, eth->wifi_wcid_valid);
 +			sta->dirty = true;
 +			need_work = true;
@@ -105176,6 +105498,7 @@ index 0000000000000000000000000000000000000000..15d401ef56ce272f15910d8e15d80e9d
 +		if (sta->valid) {
 +			zx279133_wifi_sta_hash_unlink_locked(sta);
 +			sta->valid = false;
++			sta->dl_aql_kbps = 0U;
 +			__clear_bit(i, eth->wifi_wcid_valid);
 +			sta->dirty = true;
 +			need_work = true;
@@ -105550,23 +105873,27 @@ index 0000000000000000000000000000000000000000..15d401ef56ce272f15910d8e15d80e9d
 + * On return 0, *out_ssn holds the 12-bit hardware cur_ssn (or U16_MAX if the
 + * hardware entry had already invalidated before readout).
 + */
-+int zte_woe_ba_downgrade_to_sw(u16 wcid, u8 vport, u8 tid, u16 *out_ssn)
++int zte_woe_ba_downgrade_to_sw_ex(u16 wcid, u8 vport, u8 tid,
++				  u16 *out_pre_ssn, u16 *out_post_ssn)
 +{
 +	struct zx279133_eth *eth;
 +	struct zte_nppt *np;
 +	struct zx279133_wifi_ba_entry bsnap;
 +	unsigned long flags;
 +	unsigned int b, found_b = ZTE_WOE_REORDER_MAX_BAIDS;
-+	u16 sta_slot = ZX279133_WIFI_MAX_STA_SLOTS, hw_ssn = 0;
++	u16 sta_slot = ZX279133_WIFI_MAX_STA_SLOTS;
++	u16 pre_ssn = 0, post_ssn = 0;
 +	u8 band_idx = 0;
 +	u16 sta_tcf_qid = 0;
 +	bool sta_has_slot = false, sta_alive = false, tid_reused = false;
-+	bool have_ssn = false, schedule_retry = false;
++	bool have_pre_ssn = false, have_post_ssn = false, schedule_retry = false;
 +	int del_ret = 0;
 +
 +	might_sleep();
-+	if (out_ssn)
-+		*out_ssn = U16_MAX;
++	if (out_pre_ssn)
++		*out_pre_ssn = U16_MAX;
++	if (out_post_ssn)
++		*out_post_ssn = U16_MAX;
 +
 +	if (wcid >= ZX279133_WIFI_MAX_WCIDS ||
 +	    vport < ZX279133_WIFI_VPORT_BASE ||
@@ -105663,7 +105990,8 @@ index 0000000000000000000000000000000000000000..15d401ef56ce272f15910d8e15d80e9d
 +	/* Step 3: pre_ssn -> CMD_FLUSH -> post_ssn -> CMD_DELETE + poll */
 +	if (eth->wifi_reorder_enabled)
 +		del_ret = zx279133_np_reorder_downgrade_ba_locked(
-+			eth, (u8)found_b, &hw_ssn, &have_ssn);
++			eth, (u8)found_b, &pre_ssn, &have_pre_ssn,
++			&post_ssn, &have_post_ssn);
 +	else
 +		del_ret = -ENODEV;
 +
@@ -105698,9 +106026,25 @@ index 0000000000000000000000000000000000000000..15d401ef56ce272f15910d8e15d80e9d
 +				 msecs_to_jiffies(2));
 +	if (del_ret)
 +		return del_ret;
-+	if (out_ssn)
-+		*out_ssn = have_ssn ? hw_ssn : U16_MAX;
++	if (out_pre_ssn)
++		*out_pre_ssn = have_pre_ssn ? pre_ssn : U16_MAX;
++	if (out_post_ssn)
++		*out_post_ssn = have_post_ssn ? post_ssn : U16_MAX;
 +	return 0;
++}
++EXPORT_SYMBOL_GPL(zte_woe_ba_downgrade_to_sw_ex);
++
++int zte_woe_ba_downgrade_to_sw(u16 wcid, u8 vport, u8 tid, u16 *out_ssn)
++{
++	u16 pre_ssn = U16_MAX, post_ssn = U16_MAX;
++	int ret;
++
++	ret = zte_woe_ba_downgrade_to_sw_ex(wcid, vport, tid,
++					    &pre_ssn, &post_ssn);
++	if (out_ssn)
++		*out_ssn = !ret ? (post_ssn != U16_MAX ? post_ssn : pre_ssn) :
++				  U16_MAX;
++	return ret;
 +}
 +EXPORT_SYMBOL_GPL(zte_woe_ba_downgrade_to_sw);
 +
@@ -106101,9 +106445,18 @@ index 0000000000000000000000000000000000000000..15d401ef56ce272f15910d8e15d80e9d
 +			   eth->is_zx279132 ? "q378" : "q393",
 +			   enq1, prob1, pass1, tail1);
 +	}
-+	seq_printf(s, "policy: hairpin_cpu=%u d21_tagged=%u wmm_tid=dscp-prec\n",
++	seq_printf(s,
++		   "policy: hairpin_cpu=%u d21_tagged=%u wmm_tid=%s sta_aql=%u(set=%lld,clr=%lld,ovf128=%lld) hw_fdb_ref=%lld\n",
 +		   READ_ONCE(wifi_hairpin_cpu) ? 1U : 0U,
-+		   READ_ONCE(wifi_d21_tagged) ? 1U : 0U);
++		   READ_ONCE(wifi_d21_tagged) ? 1U : 0U,
++		   (zx279133_wifi_wmm_qos_enabled() && eth->ppu_wifi_d17_loaded) ?
++		   (zx279133_qos_split_enabled() ? "sqm-d17b" : "light-d17b+dscp") :
++		   "dscp-prec",
++		   READ_ONCE(wifi_sta_aql_en) ? 1U : 0U,
++		   (long long)atomic64_read(&wifi_aql_set_calls),
++		   (long long)atomic64_read(&wifi_aql_clear_calls),
++		   (long long)atomic64_read(&wifi_aql_slot_overflows),
++		   (long long)atomic64_read(&wifi_hw_fdb_refreshes));
 +	seq_printf(s,
 +		   "woe_conservation: zcam_eq_valid=%u(zcam=%u,valid=%u) baid_within_38=%u(phys=%u,cap=%u)\n",
 +		   (zcam_stas == active_stas) ? 1U : 0U, zcam_stas, active_stas,
@@ -106341,6 +106694,15 @@ index 0000000000000000000000000000000000000000..15d401ef56ce272f15910d8e15d80e9d
 +					eth->wifi_stas[i].mul_zaddr);
 +				eth->wifi_stas[i].mul_zcam_valid = false;
 +			}
++			if (eth->wifi_stas[i].dl_aql_hw_kbps > 0U &&
++			    eth->wifi_stas[i].sta_slot < 128U) {
++				(void)zx279133_flow_offload_wifi_aql_set_locked(
++					eth, (u8)eth->wifi_stas[i].sta_slot, 0U);
++				eth->wifi_stas[i].dl_aql_hw_kbps = 0U;
++			}
++			eth->wifi_stas[i].dl_aql_kbps = 0U;
++			eth->wifi_stas[i].dl_plcr_en = false;
++			eth->wifi_stas[i].dl_plcr_bucket = 0;
 +		}
 +		zte_nppt_end(eth->flow_offload);
 +	}
@@ -106414,6 +106776,7 @@ index 0000000000000000000000000000000000000000..15d401ef56ce272f15910d8e15d80e9d
 +			continue;
 +		zx279133_wifi_sta_hash_unlink_locked(sta);
 +		sta->valid = false;
++		sta->dl_aql_kbps = 0U;
 +		__clear_bit(i, eth->wifi_wcid_valid);
 +		sta->dirty = true;
 +		for (unsigned int b = 0; b < ZTE_WOE_REORDER_MAX_BAIDS; b++) {
@@ -106443,6 +106806,7 @@ index 0000000000000000000000000000000000000000..15d401ef56ce272f15910d8e15d80e9d
 +		WRITE_ONCE(eth->woe_ops, &zx279133_mtk_woe_ops);
 +	spin_lock_init(&eth->wifi_sta_lock);
 +	spin_lock_init(&eth->wifi_reorder_lock);
++	spin_lock_init(&eth->wifi_rx_trap_lock);
 +	for (i = 0; i < ZX279133_WIFI_MAX_RLS_RINGS; i++)
 +		spin_lock_init(&eth->wifi_rx_rls_lock[i]);
 +	atomic_set(&eth->wifi_rx_rls_active, 0);
@@ -106504,10 +106868,10 @@ index 0000000000000000000000000000000000000000..15d401ef56ce272f15910d8e15d80e9d
 +}
 diff --git a/drivers/net/ethernet/zte/zx279133-wifi.h b/drivers/net/ethernet/zte/zx279133-wifi.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..6e978aa5550d8a34548981db14a7438cb8b35ad9
+index 0000000000000000000000000000000000000000..f5f04f69c638c9abdc9c51adbc2bf8e12b141713
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279133-wifi.h
-@@ -0,0 +1,362 @@
+@@ -0,0 +1,364 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +#ifndef _ZX279133_WIFI_H
 +#define _ZX279133_WIFI_H
@@ -106750,7 +107114,9 @@ index 0000000000000000000000000000000000000000..6e978aa5550d8a34548981db14a7438c
 +int zx279133_np_reorder_ba_query(struct zx279133_eth *eth, u8 baid, u16 *ssn,
 +				 bool *valid);
 +int zx279133_np_reorder_downgrade_ba_locked(struct zx279133_eth *eth, u8 baid,
-+					    u16 *out_ssn, bool *out_vld);
++					    u16 *out_pre_ssn, bool *out_pre_vld,
++					    u16 *out_post_ssn,
++					    bool *out_post_vld);
 +int zx279133_np_reorder_bar_ssn_sync(struct zx279133_eth *eth, u8 baid,
 +				     u16 ssn);
 +#ifdef CONFIG_DEBUG_FS
@@ -107150,10 +107516,10 @@ index 0000000000000000000000000000000000000000..c17e5203cf7fc240a6ac56306c1f9a8f
 +#endif /* _ZX279133_WOE_SER_H */
 diff --git a/drivers/net/ethernet/zte/zx279133-woe.c b/drivers/net/ethernet/zte/zx279133-woe.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..88292267cad3a9dc2ac3abed4de8739c6a205a2c
+index 0000000000000000000000000000000000000000..66c3a9b9c75741900c024b5e3210a9229ae25f8c
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279133-woe.c
-@@ -0,0 +1,5491 @@
+@@ -0,0 +1,5496 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * ZTE ZX279132 / ZX279133 Hardware Wi-Fi Offload Engine (WOE) Backend
@@ -107725,7 +108091,12 @@ index 0000000000000000000000000000000000000000..88292267cad3a9dc2ac3abed4de8739c
 +	zte_woe_writel(p, ZX132_WOE_SDP0_LOC_DMAD, 0x00000801U);
 +	zte_woe_writel(p, ZX132_WOE_SDP1_LOC_DMAD, 0x00002801U);
 +	zte_woe_writel(p, ZX132_WOE_TX_TRIGGER_THD, 0x00000010U);
-+	zte_woe_writel(p, ZX132_WOE_TX_TRIGGER_TIMEOUT, 0x00002710U);
++	/*
++	 * 50 us HW TX doorbell batch timeout (1 us/tick, matching ZX279133
++	 * ZX133_WOE_TX_TRIG_TO = 0x32). The old 0x2710 (10 ms) stalled every
++	 * sub-16-packet burst (ICMP, TCP ACKs, video frame tails) by ~10 ms.
++	 */
++	zte_woe_writel(p, ZX132_WOE_TX_TRIGGER_TIMEOUT, 0x00000032U);
 +	zte_woe_writel(p, ZX132_WOE_TX_CPU_DMAD_INT_THD, 0x00000001U);
 +	/* Default CPU-DMAD recovery IRQ (BIT(1)); BIT(0)=0 for HW doorbell */
 +	zte_woe_writel(p, ZX132_WOE_TX_INT_CFG,
@@ -112647,10 +113018,10 @@ index 0000000000000000000000000000000000000000..88292267cad3a9dc2ac3abed4de8739c
 +};
 diff --git a/drivers/net/ethernet/zte/zx279133.h b/drivers/net/ethernet/zte/zx279133.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..ef8aadd494edd9570b66a080cf53a2fc0506aed6
+index 0000000000000000000000000000000000000000..c30d5f0b49d2c1d760997810ba8fc37a40958bbf
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279133.h
-@@ -0,0 +1,2397 @@
+@@ -0,0 +1,2398 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +
 +#ifndef __ZX279133_H__
@@ -114489,6 +114860,7 @@ index 0000000000000000000000000000000000000000..ef8aadd494edd9570b66a080cf53a2fc
 +	atomic64_t wifi_tcf_retire_nonempty;
 +	atomic64_t wifi_tcf_tid_writes;
 +	atomic64_t wifi_tcf_hw_errors;
++	spinlock_t wifi_rx_trap_lock;
 +	zte_wifi_rx_trap_cb_t __rcu wifi_rx_trap_cb;
 +	void *wifi_rx_trap_priv;
 +	spinlock_t wifi_rx_rls_lock[ZX279133_WIFI_MAX_RLS_RINGS];
@@ -116339,7 +116711,7 @@ index 7936d19469af0b3c5a27e8816b791fc81371b498..42bb04858573c0b9dd2cf91da0c1e079
  	if (r)
  		return ERR_PTR(r);
 diff --git a/drivers/net/phy/realtek/realtek_main.c b/drivers/net/phy/realtek/realtek_main.c
-index 52d41fb0a68e25a9942fdafa6a64c7bf267dda87..ab6b2e5a135e26d28e6f9fa7338078a170ef699a 100644
+index 52d41fb0a68e25a9942fdafa6a64c7bf267dda87..63d7579b82091347a019979635e1f3184ecf99d4 100644
 --- a/drivers/net/phy/realtek/realtek_main.c
 +++ b/drivers/net/phy/realtek/realtek_main.c
 @@ -137,6 +137,7 @@
@@ -116358,7 +116730,7 @@ index 52d41fb0a68e25a9942fdafa6a64c7bf267dda87..ab6b2e5a135e26d28e6f9fa7338078a1
  #define RTL_8221B_VB_CG				0x001cc849
  #define RTL_8221B_VM_CG				0x001cc84a
  #define RTL_8251BE				0x001cc862
-@@ -2036,14 +2038,180 @@ static int rtl822x_set_serdes_option_mode(struct phy_device *phydev, bool gen1)
+@@ -2036,14 +2038,499 @@ static int rtl822x_set_serdes_option_mode(struct phy_device *phydev, bool gen1)
  	return 0;
  }
  
@@ -116447,10 +116819,322 @@ index 52d41fb0a68e25a9942fdafa6a64c7bf267dda87..ab6b2e5a135e26d28e6f9fa7338078a1
 +	return phy_write_mmd(phydev, MDIO_MMD_VEND1, 0x6f11, 0x8020);
 +}
 +
++#define RTL8221B_ZTE_FW_NAME		"zte/rtl8221b-vb-cg-patch.bin"
++#define RTL8221B_ZTE_FW_MAGIC		0x50545a52U /* "RZTP" LE */
++#define RTL8221B_ZTE_FW_FMT_VER		1U
++#define RTL8221B_ZTE_FW_MIN_PATCH_VER	0x0018U
++#define RTL8221B_ZTE_FW_MAX_ENTRIES	4096U
++
++struct rtl8221b_zte_fw_hdr {
++	__le32 magic;
++	__le16 fmt_ver;
++	__le16 patch_ver;
++	__le32 phy_id;
++	__le16 patch_key;
++	__le16 flags;
++	__le16 stage1_cnt;
++	__le16 stage2_cnt;
++	__le16 post_mmd31_cnt;
++	__le16 post_mmd30_cnt;
++	__le32 crc32;
++} __packed;
++
++struct rtl8221b_zte_fw_entry {
++	__le16 reg;
++	__le16 val;
++} __packed;
++
++static int rtl8221b_zte_write_mmd_tbl(struct phy_device *phydev, int devad,
++				      const struct rtl8221b_zte_fw_entry *tbl,
++				      size_t count)
++{
++	size_t i;
++	int ret;
++
++	for (i = 0; i < count; i++) {
++		ret = phy_write_mmd(phydev, devad,
++				    le16_to_cpu(tbl[i].reg),
++				    le16_to_cpu(tbl[i].val));
++		if (ret < 0)
++			return ret;
++	}
++
++	return 0;
++}
++
++static int rtl8221b_zte_load_oem_patch(struct phy_device *phydev)
++{
++	const struct rtl8221b_zte_fw_entry *entries, *stage1, *stage2;
++	const struct rtl8221b_zte_fw_entry *post_mmd31, *post_mmd30;
++	const struct rtl8221b_zte_fw_hdr *hdr;
++	const struct firmware *fw = NULL;
++	u16 patch_ver, patch_key;
++	size_t s1_cnt, s2_cnt, p31_cnt, p30_cnt, total_cnt, payload_len;
++	u32 calc_crc;
++	int prev_ver, val, ret;
++	bool in_patch = false;
++
++	/* Wait for PHY internal state LAN_ON (31.0xa420[1:0] == 3). */
++	ret = read_poll_timeout(phy_read_mmd, val,
++				val < 0 || (val & 0x0003) == 0x0003,
++				1000, 1000000, false,
++				phydev, MDIO_MMD_VEND2, 0xa420);
++	if (val < 0)
++		return val;
++	if (ret < 0) {
++		phydev_warn(phydev,
++			    "ZTE RTL8221B OEM patch skipped: LAN_ON timeout (0xa420=0x%04x)\n",
++			    val);
++		return 0;
++	}
++
++	/* Read current ROM/SRAM patch version (31.0xa436=0x801e -> 31.0xa438). */
++	ret = phy_write_mmd(phydev, MDIO_MMD_VEND2, 0xa436, 0x801e);
++	if (ret < 0)
++		return ret;
++	prev_ver = phy_read_mmd(phydev, MDIO_MMD_VEND2, 0xa438);
++	if (prev_ver < 0)
++		return prev_ver;
++	if (prev_ver >= RTL8221B_ZTE_FW_MIN_PATCH_VER)
++		return 0;
++
++	/*
++	 * Load optional external OEM microcode directly without userspace
++	 * sysfs fallback or missing-file warning spam; silently fall back to
++	 * ROM defaults when the firmware file is not installed.
++	 */
++	ret = request_firmware_direct(&fw, RTL8221B_ZTE_FW_NAME,
++				      &phydev->mdio.dev);
++	if (ret < 0) {
++		phydev_dbg(phydev,
++			   "optional ZTE RTL8221B OEM patch %s not available (%d), using ROM 0x%04x\n",
++			   RTL8221B_ZTE_FW_NAME, ret, prev_ver);
++		return 0;
++	}
++
++	if (fw->size < sizeof(*hdr)) {
++		phydev_warn(phydev, "ZTE RTL8221B OEM patch %s truncated (%zu bytes)\n",
++			    RTL8221B_ZTE_FW_NAME, fw->size);
++		ret = 0;
++		goto out_release;
++	}
++
++	hdr = (const struct rtl8221b_zte_fw_hdr *)fw->data;
++	if (le32_to_cpu(hdr->magic) != RTL8221B_ZTE_FW_MAGIC ||
++	    le16_to_cpu(hdr->fmt_ver) != RTL8221B_ZTE_FW_FMT_VER ||
++	    le16_to_cpu(hdr->flags) != 0 ||
++	    le32_to_cpu(hdr->phy_id) != RTL_8221B_VB_CG) {
++		phydev_warn(phydev,
++			    "ZTE RTL8221B OEM patch %s header mismatch (magic=0x%08x fmt=%u phy=0x%08x)\n",
++			    RTL8221B_ZTE_FW_NAME, le32_to_cpu(hdr->magic),
++			    le16_to_cpu(hdr->fmt_ver), le32_to_cpu(hdr->phy_id));
++		ret = 0;
++		goto out_release;
++	}
++
++	patch_ver = le16_to_cpu(hdr->patch_ver);
++	patch_key = le16_to_cpu(hdr->patch_key);
++	if (patch_ver < RTL8221B_ZTE_FW_MIN_PATCH_VER || prev_ver >= patch_ver) {
++		ret = 0;
++		goto out_release;
++	}
++
++	s1_cnt = le16_to_cpu(hdr->stage1_cnt);
++	s2_cnt = le16_to_cpu(hdr->stage2_cnt);
++	p31_cnt = le16_to_cpu(hdr->post_mmd31_cnt);
++	p30_cnt = le16_to_cpu(hdr->post_mmd30_cnt);
++	total_cnt = s1_cnt + s2_cnt + p31_cnt + p30_cnt;
++	payload_len = total_cnt * sizeof(*entries);
++	if (!total_cnt || total_cnt > RTL8221B_ZTE_FW_MAX_ENTRIES ||
++	    fw->size != sizeof(*hdr) + payload_len) {
++		phydev_warn(phydev,
++			    "ZTE RTL8221B OEM patch %s invalid size (%zu bytes, entries=%zu)\n",
++			    RTL8221B_ZTE_FW_NAME, fw->size, total_cnt);
++		ret = 0;
++		goto out_release;
++	}
++
++	calc_crc = crc32(~0U, fw->data + sizeof(*hdr), payload_len) ^ ~0U;
++	if (calc_crc != le32_to_cpu(hdr->crc32)) {
++		phydev_warn(phydev,
++			    "ZTE RTL8221B OEM patch %s CRC32 mismatch (0x%08x != 0x%08x)\n",
++			    RTL8221B_ZTE_FW_NAME, calc_crc,
++			    le32_to_cpu(hdr->crc32));
++		ret = 0;
++		goto out_release;
++	}
++
++	entries = (const struct rtl8221b_zte_fw_entry *)(fw->data + sizeof(*hdr));
++	stage1 = entries;
++	stage2 = stage1 + s1_cnt;
++	post_mmd31 = stage2 + s2_cnt;
++	post_mmd30 = post_mmd31 + p31_cnt;
++
++	/* Enter PHY Patch RAM request mode (31.0xb820 BIT(4), wait 31.0xb800 BIT(6)). */
++	ret = phy_modify_mmd(phydev, MDIO_MMD_VEND2, 0xb820, 0, BIT(4));
++	if (ret < 0)
++		goto out_release;
++	in_patch = true;
++
++	ret = read_poll_timeout(phy_read_mmd, val,
++				val < 0 || (val & BIT(6)),
++				1000, 1000000, false,
++				phydev, MDIO_MMD_VEND2, 0xb800);
++	if (val < 0) {
++		ret = val;
++		goto err_unwind;
++	}
++	if (ret < 0) {
++		phydev_warn(phydev,
++			    "ZTE RTL8221B OEM patch skipped: patch_ready timeout (0xb800=0x%04x)\n",
++			    val);
++		phy_modify_mmd(phydev, MDIO_MMD_VEND2, 0xb820, BIT(4), 0);
++		ret = 0;
++		goto out_release;
++	}
++
++	/* Unlock Patch RAM key and enable stage-1 auto-increment (0xb820 BIT(7)). */
++	ret = phy_write_mmd(phydev, MDIO_MMD_VEND2, 0xa436, 0x8024);
++	if (ret < 0)
++		goto err_unwind;
++	ret = phy_write_mmd(phydev, MDIO_MMD_VEND2, 0xa438, patch_key);
++	if (ret < 0)
++		goto err_unwind;
++	ret = phy_write_mmd(phydev, MDIO_MMD_VEND2, 0xa436, 0xb82e);
++	if (ret < 0)
++		goto err_unwind;
++	ret = phy_write_mmd(phydev, MDIO_MMD_VEND2, 0xa438, 0x0001);
++	if (ret < 0)
++		goto err_unwind;
++	ret = phy_modify_mmd(phydev, MDIO_MMD_VEND2, 0xb820, 0, BIT(7));
++	if (ret < 0)
++		goto err_unwind;
++
++	ret = rtl8221b_zte_write_mmd_tbl(phydev, MDIO_MMD_VEND2,
++					 stage1, s1_cnt);
++	if (ret < 0)
++		goto err_unwind;
++
++	/* Clear 0xb820 BIT(7) before loading stage-2 table. */
++	ret = phy_modify_mmd(phydev, MDIO_MMD_VEND2, 0xb820, BIT(7), 0);
++	if (ret < 0)
++		goto err_unwind;
++
++	ret = rtl8221b_zte_write_mmd_tbl(phydev, MDIO_MMD_VEND2,
++					 stage2, s2_cnt);
++	if (ret < 0)
++		goto err_unwind;
++
++	/* Commit Patch RAM and exit patch mode. */
++	ret = phy_modify_mmd(phydev, MDIO_MMD_VEND2, 0xb896, BIT(0), 0);
++	if (ret < 0)
++		goto err_unwind;
++	ret = phy_write_mmd(phydev, MDIO_MMD_VEND2, 0xb892, 0x0000);
++	if (ret < 0)
++		goto err_unwind;
++	ret = phy_modify_mmd(phydev, MDIO_MMD_VEND2, 0xb896, 0, BIT(0));
++	if (ret < 0)
++		goto err_unwind;
++	ret = phy_write_mmd(phydev, MDIO_MMD_VEND2, 0xa436, 0x0000);
++	if (ret < 0)
++		goto err_unwind;
++	ret = phy_write_mmd(phydev, MDIO_MMD_VEND2, 0xa438, 0x0000);
++	if (ret < 0)
++		goto err_unwind;
++	ret = phy_modify_mmd(phydev, MDIO_MMD_VEND2, 0xb82e, BIT(0), 0);
++	if (ret < 0)
++		goto err_unwind;
++	ret = phy_write_mmd(phydev, MDIO_MMD_VEND2, 0xa436, 0x8024);
++	if (ret < 0)
++		goto err_unwind;
++	ret = phy_write_mmd(phydev, MDIO_MMD_VEND2, 0xa438, 0x0000);
++	if (ret < 0)
++		goto err_unwind;
++	ret = phy_modify_mmd(phydev, MDIO_MMD_VEND2, 0xb820, BIT(4), 0);
++	if (ret < 0)
++		goto out_release;
++	in_patch = false;
++
++	ret = read_poll_timeout(phy_read_mmd, val,
++				val < 0 || !(val & BIT(6)),
++				1000, 1000000, false,
++				phydev, MDIO_MMD_VEND2, 0xb800);
++	if (val < 0) {
++		ret = val;
++		goto out_release;
++	}
++	if (ret < 0) {
++		phydev_warn(phydev,
++			    "ZTE RTL8221B OEM patch exit timeout (0xb800=0x%04x)\n",
++			    val);
++		ret = 0;
++		goto out_release;
++	}
++
++	/* Apply OEM post-patch AFE/DSP/2.5GBASE-T equalizer tuning. */
++	ret = rtl8221b_zte_write_mmd_tbl(phydev, MDIO_MMD_VEND2,
++					 post_mmd31, p31_cnt);
++	if (ret < 0)
++		goto out_release;
++
++	if (p30_cnt) {
++		/* Clear 30.0x75f3 BIT(0) before applying MMD 30 post-tuning. */
++		ret = phy_write_mmd(phydev, MDIO_MMD_VEND1, 0x75f3, 0);
++		if (ret < 0)
++			goto out_release;
++		ret = rtl8221b_zte_write_mmd_tbl(phydev, MDIO_MMD_VEND1,
++						 post_mmd30, p30_cnt);
++		if (ret < 0)
++			goto out_release;
++	}
++
++	/* Stamp patch version and trigger PHY soft-restart (0x9200). */
++	ret = phy_write_mmd(phydev, MDIO_MMD_VEND2, 0xa436, 0x801e);
++	if (ret < 0)
++		goto out_release;
++	ret = phy_write_mmd(phydev, MDIO_MMD_VEND2, 0xa438, patch_ver);
++	if (ret < 0)
++		goto out_release;
++	ret = phy_write_mmd(phydev, MDIO_MMD_VEND2, 0xa400, 0x9200);
++	if (ret < 0)
++		goto out_release;
++
++	/* Wait for BMCR_RESET (BIT(15)) to self-clear before SerDes arming. */
++	ret = read_poll_timeout(phy_read_mmd, val,
++				val < 0 || !(val & BIT(15)),
++				5000, 200000, false,
++				phydev, MDIO_MMD_VEND2, 0xa400);
++	if (val < 0) {
++		ret = val;
++		goto out_release;
++	}
++	if (ret < 0)
++		phydev_warn(phydev,
++			    "ZTE RTL8221B OEM patch soft-reset timeout (0xa400=0x%04x)\n",
++			    val);
++	msleep(20);
++
++	phydev_info(phydev,
++		    "ZTE RTL8221B OEM PHY patch 0x%04x loaded from %s (prev=0x%04x)\n",
++		    patch_ver, RTL8221B_ZTE_FW_NAME, prev_ver);
++	ret = 1;
++	goto out_release;
++
++err_unwind:
++	if (in_patch) {
++		phy_modify_mmd(phydev, MDIO_MMD_VEND2, 0xb82e, BIT(0), 0);
++		phy_modify_mmd(phydev, MDIO_MMD_VEND2, 0xb820, BIT(7) | BIT(4), 0);
++	}
++out_release:
++	release_firmware(fw);
++	return ret;
++}
++
 +static int rtl822x_zte_config_init(struct phy_device *phydev, bool gen1)
 +{
 +	bool is_zte = of_machine_is_compatible("zte,zx279132") ||
 +		      of_machine_is_compatible("zte,zx279133");
++	bool oem_patched = false;
 +	int old_opt = -EINVAL;
 +	int ret;
 +
@@ -116473,6 +117157,13 @@ index 52d41fb0a68e25a9942fdafa6a64c7bf267dda87..ab6b2e5a135e26d28e6f9fa7338078a1
 +				if (ret < 0)
 +					return ret;
 +				msleep(20);
++			}
++			if (!gen1 &&
++			    phydev->c45_ids.device_ids[MDIO_MMD_PMAPMD] == RTL_8221B_VB_CG) {
++				ret = rtl8221b_zte_load_oem_patch(phydev);
++				if (ret < 0)
++					return ret;
++				oem_patched = ret > 0;
 +			}
 +		}
 +		old_opt = phy_read_mmd(phydev, MDIO_MMD_VEND1,
@@ -116503,7 +117194,7 @@ index 52d41fb0a68e25a9942fdafa6a64c7bf267dda87..ab6b2e5a135e26d28e6f9fa7338078a1
 +			return new_opt;
 +
 +		mode = new_opt & RTL822X_VND1_SERDES_OPTION_MODE_MASK;
-+		opt_changed = old_opt < 0 ||
++		opt_changed = oem_patched || old_opt < 0 ||
 +			      (old_opt & RTL822X_VND1_SERDES_OPTION_MODE_MASK) != mode;
 +
 +		ret = rtl822xb_zte_arm_serdes(phydev, mode, opt_changed);
@@ -116541,7 +117232,7 @@ index 52d41fb0a68e25a9942fdafa6a64c7bf267dda87..ab6b2e5a135e26d28e6f9fa7338078a1
  }
  
  static int rtl822x_config_inband(struct phy_device *phydev, unsigned int modes)
-@@ -2883,6 +3051,18 @@ static int rtl8221b_match_phy_device(struct phy_device *phydev,
+@@ -2883,6 +3370,18 @@ static int rtl8221b_match_phy_device(struct phy_device *phydev,
  	return phydev->phy_id == RTL_8221B && rtlgen_supports_mmd(phydev);
  }
  
@@ -116560,7 +117251,7 @@ index 52d41fb0a68e25a9942fdafa6a64c7bf267dda87..ab6b2e5a135e26d28e6f9fa7338078a1
  static int rtl8221b_vb_cg_match_phy_device(struct phy_device *phydev,
  					   const struct phy_driver *phydrv)
  {
-@@ -3982,14 +4162,15 @@ static struct phy_driver realtek_drvs[] = {
+@@ -3982,14 +4481,15 @@ static struct phy_driver realtek_drvs[] = {
  		.config_init	= rtl822x_config_init,
  		.inband_caps	= rtl822x_inband_caps,
  		.config_inband	= rtl822x_config_inband,
@@ -116578,7 +117269,7 @@ index 52d41fb0a68e25a9942fdafa6a64c7bf267dda87..ab6b2e5a135e26d28e6f9fa7338078a1
  		.soft_reset	= genphy_soft_reset,
  		.get_features	= rtl822x_get_features,
  		.config_aneg	= rtl822x_config_aneg,
-@@ -4004,6 +4185,26 @@ static struct phy_driver realtek_drvs[] = {
+@@ -4004,6 +4504,26 @@ static struct phy_driver realtek_drvs[] = {
  		.write_page	= rtl821x_write_page,
  		.read_mmd	= rtl822xb_read_mmd,
  		.write_mmd	= rtl822xb_write_mmd,
@@ -125768,7 +126459,7 @@ index 00751d851831057a062ff83e05ab662b9767e992..3f478ecefa884cd555f7b9b721930b11
  	int (*init_quirk)(struct usb_hcd *);
  	int (*suspend_quirk)(struct usb_hcd *);
 diff --git a/drivers/watchdog/Kconfig b/drivers/watchdog/Kconfig
-index 05008d937e405b8a505f563778189a63f1f48108..d1b79c68ecb9c982751c888c9fa079b341f33119 100644
+index f611a1726a81d84e694e92756a868a74268350e9..2299c70280e55c777b965ed98ea941c54d81388a 100644
 --- a/drivers/watchdog/Kconfig
 +++ b/drivers/watchdog/Kconfig
 @@ -510,6 +510,14 @@ config CADENCE_WATCHDOG
@@ -127684,10 +128375,10 @@ index 0000000000000000000000000000000000000000..509a6cb98166b58be0cccb50c361fa93
 +#endif /* _LINUX_ZTE_NPPT_WOE_H */
 diff --git a/include/linux/zte_woe.h b/include/linux/zte_woe.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..3093593275626ba8272ab782797e3edbecf50b89
+index 0000000000000000000000000000000000000000..fb758b1c3d838fd80188d085b6f611f115d2dd42
 --- /dev/null
 +++ b/include/linux/zte_woe.h
-@@ -0,0 +1,648 @@
+@@ -0,0 +1,654 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +#ifndef _LINUX_ZTE_WOE_H
 +#define _LINUX_ZTE_WOE_H
@@ -128139,12 +128830,15 @@ index 0000000000000000000000000000000000000000..3093593275626ba8272ab782797e3edb
 +	u32 tx_buf_size;
 +};
 +
++#define ZTE_WOE_MAX_IDM_QUEUES		24U
++
 +struct zte_wifi_rx_trap_info {
 +	u8 trap_type;		/* 0x62 = Origin Desc, 0x63 = Reorder Desc */
 +	u8 trap_reason;
 +	u8 source_port;		/* 49 (WOE0/Band0) .. 54 */
 +	u8 reorder_flag;	/* 1 if IDM desc word1 BIT(29) is set */
 +	u8 low_power_flag;	/* 1 if Queue 15 13B low-power RX_DMAD */
++	u8 queue_id;		/* IDM RX hardware queue index 0..23 */
 +};
 +
 +typedef void (*zte_wifi_rx_trap_cb_t)(void *priv,
@@ -128289,6 +128983,8 @@ index 0000000000000000000000000000000000000000..3093593275626ba8272ab782797e3edb
 +int zte_woe_ba_alloc_and_setup_sync(u16 wcid, u8 vport, u8 tid, u16 win_size,
 +				    u16 ssn, u8 max_amsdu);
 +int zte_woe_ba_downgrade_to_sw(u16 wcid, u8 vport, u8 tid, u16 *out_ssn);
++int zte_woe_ba_downgrade_to_sw_ex(u16 wcid, u8 vport, u8 tid,
++				  u16 *out_pre_ssn, u16 *out_post_ssn);
 +void zte_woe_ba_delete(u16 wcid, u8 vport, u8 tid);
 +void zte_woe_ba_bar_ssn_update(u16 wcid, u8 vport, u8 tid, u16 ssn);
 +int zte_woe_ba_query(u16 wcid, u8 vport, u8 tid, int *baid, u16 *cur_ssn);
@@ -128301,6 +128997,7 @@ index 0000000000000000000000000000000000000000..3093593275626ba8272ab782797e3edb
 +void zte_wifi_unregister_rx_recycle_cb(u32 woe_id);
 +void zte_wifi_poll_rx_recycle(u32 woe_id);
 +bool zte_wifi_sta_is_hw_active(const u8 *mac, unsigned long max_age_jiffies);
++void zte_wifi_note_sta_hw_active(u16 wcid, u8 vport, const u8 *mac);
 +
 +/* OEM ZTE/MTK mt_wifi WOE symbol compatibility exports */
 +int woeSetTxWrPtrAddr(u32 woe_id, u32 pci_cidx_pa);
