@@ -9,6 +9,22 @@
 'require form';
 'require network';
 'require tools.widgets as widgets';
+'require zte-sqm.common as sqmCommon';
+'require zte-sqm.wizard as sqmWizard';
+'require zte-sqm.audit as sqmAudit';
+'require zte-sqm.drill as sqmDrill';
+'require zte-sqm.device as sqmDevice';
+
+var QUEUE_META = sqmCommon.QUEUE_META;
+var WEIGHT_PRESETS = sqmCommon.WEIGHT_PRESETS;
+var matchWeightPreset = sqmCommon.matchWeightPreset;
+var fmtBytes = sqmCommon.fmtBytes;
+var fmtKbps = sqmCommon.fmtKbps;
+var fmtLiveRateKbps = sqmCommon.fmtLiveRateKbps;
+var fmtCompactNum = sqmCommon.fmtCompactNum;
+var localTodayYmd = sqmCommon.localTodayYmd;
+var describeOafDb = sqmCommon.describeOafDb;
+var fmtClock = sqmCommon.fmtClock;
 
 var CUSTOM_OAF_PATH = '/etc/sqm-npu/custom_oaf.cfg';
 var OAF_DB_PATH = '/etc/sqm-npu/oaf.db';
@@ -139,16 +155,6 @@ var callUciCommit = rpc.declare({
 	reject: true
 });
 
-var QUEUE_META = [
-	{ q: 0, name: 'Q0 · 控制与实时通话', short: '控制/通话', color: 'var(--error-color-high)' },
-	{ q: 1, name: 'Q1 · 游戏对战与会议', short: '游戏/会议', color: 'var(--warn-color-high)' },
-	{ q: 2, name: 'Q2 · 即时社交通讯',   short: '社交通讯', color: 'var(--warn-color-medium)' },
-	{ q: 3, name: 'Q3 · 直播与优先网页', short: '直播/网页', color: 'var(--success-color-high)' },
-	{ q: 4, name: 'Q4 · 影音流媒与常规', short: '影音流媒', color: 'var(--primary-color-high)' },
-	{ q: 5, name: 'Q5 · 长视频缓冲流',   short: '视频缓冲', color: 'var(--primary-color-medium)' },
-	{ q: 6, name: 'Q6 · 云盘与高速下载', short: '高速下载', color: 'var(--primary-color-low)' },
-	{ q: 7, name: 'Q7 · BT/P2P 后台让路', short: 'P2P后台', color: 'var(--text-color-low)' }
-];
 
 var PIE_PALETTE = [
 	'var(--primary-color-high)', 'var(--warn-color-high)', 'var(--success-color-high)',
@@ -157,33 +163,6 @@ var PIE_PALETTE = [
 	'var(--success-color-low)', 'var(--warn-color-low)', 'var(--error-color-low)'
 ];
 
-var WEIGHT_PRESETS = [
-	{ id: 'smart',   label: '智能均衡推荐', weights: [245760, 65536, 65536, 16384, 16384, 16384, 4096, 1536] },
-	{ id: 'esports', label: '电竞超低延迟', weights: [262143, 131072, 65536, 16384, 16384, 8192, 3072, 1536] },
-	{ id: 'stream',  label: '直播影音优先', weights: [196608, 65536, 49152, 32768, 32768, 24576, 4096, 1536] },
-	{ id: 'equal',   label: '八队列均分',   weights: [16384,  16384, 16384, 16384, 16384, 16384, 16384, 16384] }
-];
-
-function matchWeightPreset(weightsArr, strictMaskOrBool) {
-	if (!Array.isArray(weightsArr) || weightsArr.length < 8)
-		return null;
-	var sMask = (typeof strictMaskOrBool === 'number') ? (strictMaskOrBool & 0xff) : (strictMaskOrBool ? 1 : 0);
-	for (var i = 0; i < WEIGHT_PRESETS.length; i++) {
-		var pr = WEIGHT_PRESETS[i];
-		var ok = true;
-		for (var q = 0; q < 8; q++) {
-			if ((sMask & (1 << q)) !== 0)
-				continue;
-			if (Number(weightsArr[q]) !== Number(pr.weights[q])) {
-				ok = false;
-				break;
-			}
-		}
-		if (ok)
-			return pr.id;
-	}
-	return null;
-}
 
 var WEEKDAY_ITEMS = [
 	{ bit: 1, val: '1', label: '周一' },
@@ -195,42 +174,6 @@ var WEEKDAY_ITEMS = [
 	{ bit: 0, val: '0', label: '周日' }
 ];
 
-function fmtBytes(b) {
-	var n = Number(b) || 0;
-	if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
-	if (n >= 1048576)    return (n / 1048576).toFixed(1) + ' MB';
-	if (n >= 1024)       return (n / 1024).toFixed(1) + ' KB';
-	return n + ' B';
-}
-
-function fmtKbps(kbps) {
-	var k = Number(kbps) || 0;
-	if (k <= 0) return _('Unlimited');
-	if (k >= 1000000) return (k / 1000000).toFixed(2) + ' Gbps';
-	if (k >= 1000)    return (k / 1000).toFixed(k % 1000 === 0 ? 0 : 1) + ' Mbps';
-	return Math.round(k) + ' kbps';
-}
-
-function fmtLiveRateKbps(kbps) {
-	var k = Number(kbps) || 0;
-	if (k <= 0) return '0 kbps';
-	if (k >= 1000000) return (k / 1000000).toFixed(2) + ' Gbps';
-	if (k >= 1000)    return (k / 1000).toFixed(1) + ' Mbps';
-	return Math.round(k) + ' kbps';
-}
-
-function fmtCompactNum(n) {
-	var v = Number(n) || 0;
-	if (v >= 1000000) return (v / 1000000).toFixed(1) + 'M';
-	if (v >= 1000)    return (v / 1000).toFixed(1) + 'K';
-	return String(v);
-}
-
-function localTodayYmd() {
-	var d = new Date();
-	var pad = function(x) { return (x < 10 ? '0' : '') + x; };
-	return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-}
 
 function resolveSafeTodayYmd(hist) {
 	var raw = String((hist && hist.today) || '').trim();
@@ -640,69 +583,6 @@ function isUploadCancelled(err) {
 	return msg === 'null' || /cancel/i.test(msg);
 }
 
-function describeOafDb(cfg) {
-	var present = !!cfg.oaf_db_present;
-	var valid = present && (cfg.oaf_db_valid !== false);
-	var enabled = cfg.oaf_db_enabled !== false;
-	var ver = Number(cfg.oaf_db_ver) || 0;
-	var size = Number(cfg.oaf_db_size) || 0;
-	var apps = Number(cfg.oaf_db_apps) || 0;
-	var domains = Number(cfg.oaf_db_domains) || 0;
-	var sigs = Number(cfg.oaf_db_sigs) || 0;
-	var rules = domains + sigs;
-	var hasIcons = !!(valid && cfg.oaf_db_icons === true);
-	var iconBytes = Number(cfg.oaf_db_icon_bytes) || 0;
-	var iconNote = hasIcons ? (' · 含图标包' + (iconBytes ? (' (' + fmtBytes(iconBytes) + ')') : '')) : '';
-	var verLabel = ver ? ('ZOAF v' + ver) : 'ZOAF';
-	var info = {
-		present: present,
-		valid: valid,
-		enabled: enabled,
-		ver: ver,
-		size: size,
-		apps: apps,
-		domains: domains,
-		sigs: sigs,
-		rules: rules,
-		hasIcons: hasIcons,
-		iconBytes: iconBytes
-	};
-
-	if (!present) {
-		info.pillCls = 'zsqm-pill-off';
-		info.boxCls = '';
-		info.tagCls = 'zsqm-tag-neutral';
-		info.tagText = '未安装';
-		info.shortText = 'oaf.db · 未安装';
-		info.kpiText = 'oaf.db 未安装';
-		info.detailText = '未检测到外部编译规则库 /etc/sqm-npu/oaf.db；可点击「上传 oaf.db」导入 ZOAF v2/v3 规则包（v3 可含应用图标包），或在下方编写 custom_oaf.cfg。';
-	} else if (!valid) {
-		info.pillCls = 'zsqm-pill-warn';
-		info.boxCls = 'is-err';
-		info.tagCls = 'zsqm-tag-err';
-		info.tagText = '校验失败';
-		info.shortText = 'oaf.db · 格式异常';
-		info.kpiText = 'oaf.db 校验失败 (' + fmtBytes(size) + ')';
-		info.detailText = '文件存在（' + fmtBytes(size) + '），但 ZOAF 头部或 CRC32 校验未通过，请重新上传合法 oaf.db 或点击移除。';
-	} else if (!enabled) {
-		info.pillCls = 'zsqm-pill-warn';
-		info.boxCls = 'is-warn';
-		info.tagCls = 'zsqm-tag-warn';
-		info.tagText = verLabel + ' · 已禁用';
-		info.shortText = 'oaf.db · 已禁用 (' + fmtBytes(size) + ')';
-		info.kpiText = 'oaf.db 已禁用 · ' + fmtBytes(size);
-		info.detailText = verLabel + ' · ' + fmtBytes(size) + ' · ' + apps + ' 应用 / ' + domains + ' 域名 / ' + sigs + ' 特征' + iconNote + '（已在高级参数中关闭加载）。';
-	} else {
-		info.pillCls = 'zsqm-pill-ok';
-		info.boxCls = 'is-ok';
-		info.tagCls = 'zsqm-tag-ok';
-		info.tagText = verLabel + ' · 已就绪';
-		info.shortText = 'oaf.db · ' + (apps ? (apps + ' 应用') : (rules + ' 规则')) + ' (' + fmtBytes(size) + ')';
-		info.kpiText = 'oaf.db ' + verLabel + ' · ' + fmtBytes(size) + ' (' + apps + ' 应用/' + rules + ' 规则)';
-		info.detailText = verLabel + ' · 体积 ' + fmtBytes(size) + ' · 收录 ' + apps + ' 款应用 · ' + domains + ' 条域名规则 · ' + sigs + ' 条七层特征' + iconNote + '（升级保留）。';
-	}
-	return info;
-}
 
 /* ds_bt_mode values the backend reads as "software" (mode 2) */
 function isDsBtSoftware(v) {
@@ -725,6 +605,8 @@ function describeDsBtStatus(cfg, queueSplit) {
 	return '下行压制：三阶智能 · ' + stageText;
 }
 
+
+
 var STYLESHEET = (function() {
 	return [
 		'.zsqm-wrap, .zsqm-modal { color: var(--text-color-high); font-family: inherit; font-size: 13px; line-height: 18px; }',
@@ -733,6 +615,96 @@ var STYLESHEET = (function() {
 		'.zsqm-wrap a:hover, .zsqm-modal a:hover { text-decoration:underline; }',
 		'.zsqm-wrap label, .zsqm-modal label { color:inherit; }',
 		'.zsqm-hero { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; border-radius:3px; background:var(--background-color-high); color:var(--text-color-high); border:1px solid var(--border-color-high); margin-bottom:14px; }',
+		'.zsqm-alertbar { margin:0 0 12px; padding:9px 14px; border-radius:10px; border:1px solid var(--warn-color-high); background:var(--background-color-low); color:var(--warn-color-high); display:flex; flex-direction:column; gap:4px; font-size:12.5px; }',
+		'.zsqm-alertbar-item { display:flex; gap:6px; align-items:flex-start; line-height:1.5; }',
+		'.zsqm-alertbar-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }',
+		'.zsqm-alert-history-row { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:8px 12px; padding:9px 11px; border-radius:8px; border:1px solid var(--border-color-medium); background:var(--background-color-medium); color:var(--text-color-high); font-size:12.5px; line-height:1.55; }',
+		'.zsqm-alert-history-row.is-active { border-color:var(--warn-color-high); }',
+		'.zsqm-alert-history-main { flex:1 1 320px; min-width:0; }',
+		'.zsqm-alert-history-msg { font-weight:600; color:var(--text-color-high); }',
+		'.zsqm-alert-history-meta { margin-top:2px; font-size:12px; color:var(--text-color-medium); }',
+		'.zsqm-guide { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin:0 0 14px; padding:13px 16px; border-radius:12px; border:1px solid var(--primary-color-high); background:var(--background-color-low); color:var(--primary-color-high); }',
+		'.zsqm-guide.is-warn { border-color:var(--warn-color-high); background:var(--background-color-low); color:var(--warn-color-high); }',
+		'.zsqm-guide-main { flex:1 1 320px; min-width:0; }',
+		'.zsqm-guide-title { font-size:14px; font-weight:700; margin-bottom:4px; }',
+		'.zsqm-guide-desc { font-size:12.5px; line-height:1.65; }',
+		'.zsqm-guide-steps { display:flex; flex-direction:column; gap:12px; }',
+		'.zsqm-guide-step { display:flex; flex-direction:column; gap:8px; padding:12px 14px; border:1px solid var(--border-color-medium); border-radius:10px; background:var(--background-color-medium); color:var(--text-color-high); }',
+		'.zsqm-guide-step-h { font-size:13px; font-weight:700; color:var(--text-color-high); }',
+		'.zsqm-guide-note { font-size:12.5px; line-height:1.65; color:var(--text-color-medium); }',
+		'.zsqm-guide-calc { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px; }',
+		'.zsqm-guide-summary { font-size:12.5px; line-height:1.6; color:var(--text-color-high); font-variant-numeric:tabular-nums; }',
+		'.zsqm-guide-err { display:none; padding:8px 10px; border-radius:8px; border:1px solid var(--error-color-high); background:var(--background-color-low); color:var(--error-color-high); font-size:12.5px; line-height:1.5; }',
+		'.zsqm-guide-ok { padding:8px 10px; border-radius:8px; border:1px solid var(--success-color-high); background:var(--background-color-low); color:var(--success-color-high); font-size:12.5px; line-height:1.5; }',
+		'.zsqm-audit-list { display:flex; flex-direction:column; gap:10px; }',
+		'.zsqm-audit-row { display:grid; grid-template-columns:minmax(190px, 1.05fr) minmax(0, 2fr) auto; gap:12px; align-items:start; padding:12px 14px; border:1px solid var(--border-color-high); border-radius:10px; background:var(--background-color-high); color:var(--text-color-high); }',
+		'.zsqm-audit-row.is-rollback { border-color:var(--warn-color-high); background:var(--background-color-low); color:var(--warn-color-high); }',
+		'.zsqm-audit-head { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:5px; }',
+		'.zsqm-audit-time { font-size:12px; color:var(--text-color-medium); font-variant-numeric:tabular-nums; }',
+		'.zsqm-audit-detail { font-size:12px; color:var(--text-color-medium); line-height:1.55; word-break:break-all; }',
+		'.zsqm-audit-changes { display:flex; flex-direction:column; gap:5px; min-width:0; }',
+		'.zsqm-audit-change { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 6px; padding:5px 8px; border-radius:7px; background:var(--background-color-medium); border:1px solid var(--border-color-medium); color:var(--text-color-high); font-size:12px; line-height:1.5; }',
+		'.zsqm-audit-k { font-weight:700; color:var(--text-color-high); word-break:break-all; }',
+		'.zsqm-audit-v { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; word-break:break-all; }',
+		'.zsqm-audit-old { color:var(--text-color-medium); text-decoration:line-through; }',
+		'.zsqm-audit-new { color:var(--success-color-high); font-weight:600; }',
+		'.zsqm-audit-actions { display:flex; flex-direction:column; align-items:flex-end; gap:6px; }',
+		'@media (max-width: 780px) { .zsqm-audit-row { grid-template-columns:1fr; } .zsqm-audit-actions { align-items:flex-start; flex-direction:row; flex-wrap:wrap; } }',
+		'.zsqm-modal input[type="number"] { width:150px; }',
+		'.zsqm-feedback { display:flex; align-items:flex-start; gap:8px; margin:0 0 12px; padding:9px 12px; border-radius:10px; border:1px solid var(--primary-color-high); background:var(--background-color-low); color:var(--primary-color-high); font-size:12.5px; line-height:1.5; }',
+		'.zsqm-feedback.is-ok { border-color:var(--success-color-high); background:var(--background-color-low); color:var(--success-color-high); }',
+		'.zsqm-feedback.is-warn { border-color:var(--warn-color-high); background:var(--background-color-low); color:var(--warn-color-high); }',
+		'.zsqm-feedback.is-err { border-color:var(--error-color-high); background:var(--background-color-low); color:var(--error-color-high); }',
+		'.zsqm-feedback-glyph { flex:0 0 auto; font-weight:700; }',
+		'.zsqm-feedback-body { flex:1 1 auto; min-width:0; }',
+		'.zsqm-feedback-title { font-weight:600; }',
+		'.zsqm-feedback-detail { margin-top:2px; font-size:12px; opacity:0.92; word-break:break-word; }',
+		'.zsqm-feedback-ts { flex:0 0 auto; font-size:12px; opacity:0.8; font-variant-numeric:tabular-nums; margin-top:1px; }',
+		'.zsqm-feedback-close { flex:0 0 auto; border:none !important; background:transparent !important; color:inherit !important; cursor:pointer; font-size:15px; line-height:1.1; padding:0 2px !important; min-height:0 !important; opacity:0.75; }',
+		'.zsqm-feedback-close:hover { opacity:1; }',
+		'.zsqm-feedback-action { flex:0 0 auto; align-self:center; }',
+		'.zsqm-freshness { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; color:var(--text-color-medium); white-space:nowrap; font-variant-numeric:tabular-nums; }',
+		'.zsqm-freshness::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--success-color-high); display:inline-block; }',
+		'.zsqm-freshness.is-paused { color:var(--warn-color-high); }',
+		'.zsqm-freshness.is-paused::before { background:var(--warn-color-high); }',
+		'.zsqm-freshness.is-err { color:var(--error-color-high); }',
+		'.zsqm-freshness.is-err::before { background:var(--error-color-high); }',
+		'.zsqm-drill-toolbar { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px; margin-bottom:12px; }',
+		'.zsqm-drill-field { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--text-color-medium); font-weight:600; min-width:0; }',
+		'.zsqm-drill-field select, .zsqm-drill-field input { min-width:150px; font-weight:400; }',
+		'.zsqm-drill-field.zsqm-drill-grow { flex:1 1 220px; }',
+		'.zsqm-drill-field.zsqm-drill-grow input { width:100%; }',
+		'.zsqm-drill-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-left:auto; }',
+		'.zsqm-drill-empty { padding:16px 14px; border:1px dashed var(--border-color-high); border-radius:10px; background:var(--background-color-medium); color:var(--text-color-medium); font-size:12.5px; line-height:1.8; }',
+		'.zsqm-drill-empty strong { color:var(--text-color-high); }',
+		'.zsqm-drill-table-wrap { width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }',
+		'.zsqm-drill-table { min-width:860px; }',
+		'.zsqm-drill-table th { vertical-align:bottom; }',
+		'.zsqm-drill-table th.is-snap-col { min-width:150px; }',
+		'.zsqm-drill-col-head { display:flex; flex-direction:column; gap:3px; align-items:flex-start; }',
+		'.zsqm-drill-col-name { font-size:12px; font-weight:700; color:var(--text-color-high); word-break:break-word; }',
+		'.zsqm-drill-col-sub { font-size:12px; color:var(--text-color-medium); font-weight:400; font-variant-numeric:tabular-nums; white-space:nowrap; }',
+		'.zsqm-drill-metric { min-width:150px; font-weight:600; color:var(--text-color-high); }',
+		'.zsqm-drill-metric-hint { display:block; margin-top:2px; font-weight:400; font-size:11.5px; line-height:1.5; color:var(--text-color-medium); white-space:normal; }',
+		'.zsqm-drill-cell { display:flex; flex-direction:column; gap:3px; align-items:flex-start; font-variant-numeric:tabular-nums; }',
+		'.zsqm-drill-cell-main { font-weight:600; color:var(--text-color-high); }',
+		'.zsqm-drill-cell-sub { font-size:11.5px; color:var(--text-color-medium); font-weight:400; line-height:1.5; }',
+		'.zsqm-drill-cell.is-changed { background:var(--background-color-low); }',
+		'.zsqm-miniq { display:flex; width:118px; height:8px; border-radius:999px; overflow:hidden; background:var(--background-color-low); }',
+		'.zsqm-miniq > span { display:block; height:100%; }',
+		'.zsqm-delta { display:inline-flex; align-items:center; gap:3px; padding:1px 7px; border-radius:999px; font-size:11.5px; font-weight:600; border:1px solid var(--border-color-high); background:var(--background-color-low); color:var(--text-color-high); font-variant-numeric:tabular-nums; white-space:nowrap; }',
+		'.zsqm-delta.is-good { border-color:var(--success-color-high); background:var(--background-color-low); color:var(--success-color-high); }',
+		'.zsqm-delta.is-bad { border-color:var(--error-color-high); background:var(--background-color-low); color:var(--error-color-high); }',
+		'.zsqm-drill-pick { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--text-color-high); cursor:pointer; }',
+		'.zsqm-wrap .cbi-button:focus-visible, .zsqm-wrap input:focus-visible, .zsqm-wrap select:focus-visible, .zsqm-wrap textarea:focus-visible, .zsqm-wrap a:focus-visible, .zsqm-wrap .zsqm-tab:focus-visible, .zsqm-modal .cbi-button:focus-visible, .zsqm-modal input:focus-visible, .zsqm-modal select:focus-visible, .zsqm-modal textarea:focus-visible { outline:2px solid var(--primary-color-high); outline-offset:2px; }',
+		'.zsqm-glossary { margin-top:14px; padding:0; border:1px solid var(--border-color-high); border-radius:12px; background:var(--background-color-high); color:var(--text-color-high); }',
+		'.zsqm-glossary summary { cursor:pointer; padding:11px 14px; font-size:13px; font-weight:700; color:var(--text-color-high); }',
+		'.zsqm-glossary summary:focus-visible { outline:2px solid var(--primary-color-high); outline-offset:-2px; border-radius:12px; }',
+		'.zsqm-glossary-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); gap:8px 14px; padding:0 14px 14px; }',
+		'.zsqm-glossary-item { font-size:12.5px; line-height:1.65; color:var(--text-color-high); }',
+		'.zsqm-glossary-item strong { color:var(--text-color-high); }',
+		'@media (prefers-reduced-motion: reduce) { .zsqm-wrap *, .zsqm-modal * { transition:none !important; animation:none !important; scroll-behavior:auto !important; } }',
+		'@media (max-width: 760px) { .zsqm-drill-actions { margin-left:0; } .zsqm-drill-field, .zsqm-drill-field select, .zsqm-drill-field input { width:100%; } }',
 		'.zsqm-hero-title { font-size:17px; font-weight:700; display:flex; flex-wrap:wrap; align-items:center; gap:10px; color:var(--text-color-high); }',
 		'.zsqm-pill { display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:3px; font-size:12px; font-weight:600; }',
 		'.zsqm-pill-ok { background:var(--background-color-low); color:var(--success-color-high); border:1px solid var(--success-color-high); }',
@@ -838,7 +810,16 @@ var STYLESHEET = (function() {
 		'.zsqm-qbar { height:6px; border-radius:3px; background:var(--background-color-low); overflow:hidden; margin-top:4px; }',
 		'.zsqm-qbar-fill { height:100%; border-radius:3px; }',
 		'.zsqm-muted { color:var(--text-color-medium); font-size:12px; }',
+		'.zsqm-wrap .cbi-button, .zsqm-modal .cbi-button { background:var(--background-color-low) !important; color:var(--text-color-high) !important; border:1px solid var(--border-color-high) !important; border-radius:7px; padding:6px 12px; height:auto; min-height:32px; line-height:1.35; font-size:13px; font-weight:600; text-transform:none; box-shadow:none; }',
+		'.zsqm-wrap .cbi-button:not(.cbi-button-action):not(.cbi-button-add):not(.cbi-button-apply):not(.cbi-button-save):not(.cbi-button-positive):not(.cbi-button-remove):not(.cbi-button-negative):hover, .zsqm-modal .cbi-button:not(.cbi-button-action):not(.cbi-button-add):not(.cbi-button-apply):not(.cbi-button-save):not(.cbi-button-positive):not(.cbi-button-remove):not(.cbi-button-negative):hover { background:var(--background-color-low) !important; color:var(--text-color-high) !important; border-color:var(--primary-color-high) !important; }',
+		'.zsqm-wrap .cbi-button.cbi-button-action, .zsqm-modal .cbi-button.cbi-button-action, .zsqm-wrap .cbi-button.cbi-button-add, .zsqm-modal .cbi-button.cbi-button-add { background:var(--primary-color-high) !important; color:var(--background-color-high) !important; border-color:var(--primary-color-high) !important; }',
+		'.zsqm-wrap .cbi-button.cbi-button-apply, .zsqm-modal .cbi-button.cbi-button-apply, .zsqm-wrap .cbi-button.cbi-button-save, .zsqm-modal .cbi-button.cbi-button-save, .zsqm-wrap .cbi-button.cbi-button-positive, .zsqm-modal .cbi-button.cbi-button-positive { background:var(--success-color-high) !important; color:var(--background-color-high) !important; border-color:var(--success-color-high) !important; }',
+		'.zsqm-wrap .cbi-button.cbi-button-remove, .zsqm-modal .cbi-button.cbi-button-remove, .zsqm-wrap .cbi-button.cbi-button-negative, .zsqm-modal .cbi-button.cbi-button-negative { background:var(--error-color-high) !important; color:var(--background-color-high) !important; border-color:var(--error-color-high) !important; }',
+		'.zsqm-wrap .cbi-button.cbi-button-action:hover, .zsqm-modal .cbi-button.cbi-button-action:hover, .zsqm-wrap .cbi-button.cbi-button-add:hover, .zsqm-modal .cbi-button.cbi-button-add:hover, .zsqm-wrap .cbi-button.cbi-button-apply:hover, .zsqm-modal .cbi-button.cbi-button-apply:hover, .zsqm-wrap .cbi-button.cbi-button-save:hover, .zsqm-modal .cbi-button.cbi-button-save:hover, .zsqm-wrap .cbi-button.cbi-button-positive:hover, .zsqm-modal .cbi-button.cbi-button-positive:hover, .zsqm-wrap .cbi-button.cbi-button-remove:hover, .zsqm-modal .cbi-button.cbi-button-remove:hover, .zsqm-wrap .cbi-button.cbi-button-negative:hover, .zsqm-modal .cbi-button.cbi-button-negative:hover { filter:brightness(0.92); color:var(--background-color-high) !important; }',
+		'.zsqm-wrap .zsqm-btn-sm, .zsqm-modal .zsqm-btn-sm { min-width:auto !important; width:auto !important; height:auto !important; min-height:0 !important; line-height:1.35 !important; padding:4px 10px !important; font-size:12px !important; white-space:nowrap; }',
 		'.zsqm-wrap input.cbi-input-text, .zsqm-wrap select.cbi-input-select, .zsqm-modal input:not([type="checkbox"]):not([type="radio"]):not(.cbi-button), .zsqm-modal select, .zsqm-modal textarea { max-width:100%; min-width:0; box-sizing:border-box; }',
+		'.zsqm-wrap select.cbi-input-select, .zsqm-modal select, .zsqm-field select { background-color:var(--background-color-high) !important; background-image:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'12\' height=\'12\' viewBox=\'0 0 12 12\'%3E%3Cpath fill=\'%2364748b\' d=\'M2.5 4.5 6 8l3.5-3.5z\'/%3E%3C/svg%3E") !important; background-repeat:no-repeat !important; background-position:right 8px center !important; background-size:12px 12px !important; padding:5px 28px 5px 8px !important; min-height:32px; height:auto !important; line-height:1.4 !important; appearance:none; -webkit-appearance:none; }',
+		'.zsqm-wrap select option, .zsqm-modal select option { background-color:var(--background-color-high); color:var(--text-color-high); }',
 		'.zsqm-wrap input[type="checkbox"], .zsqm-modal input[type="checkbox"], .zsqm-wrap input[type="radio"], .zsqm-modal input[type="radio"] { width:15px !important; height:15px !important; min-width:15px !important; min-height:15px !important; padding:0 !important; margin:0 !important; flex:0 0 auto; }',
 		'#modal_overlay > .modal.zsqm-modal { display:flex; flex-direction:column; align-items:stretch; flex-wrap:nowrap; width:min(680px, calc(100% - 1rem)); max-width:calc(100% - 1rem); max-height:none; margin:0.75rem auto; overflow:visible; box-sizing:border-box; }',
 		'#modal_overlay > .modal.zsqm-modal-wide { width:min(880px, calc(100% - 1rem)); max-width:calc(100% - 1rem); }',
@@ -849,11 +830,149 @@ var STYLESHEET = (function() {
 		'.zsqm-field { display:flex; flex-direction:column; gap:4px; min-width:0; font-size:12.5px; color:var(--text-color-high); }',
 		'.zsqm-field input:not([type="checkbox"]):not([type="radio"]):not(.cbi-button), .zsqm-field select, .zsqm-field textarea { width:100%; max-width:100%; min-width:0; box-sizing:border-box; }',
 		'.zsqm-modal .zsqm-table th, .zsqm-modal .zsqm-table td { padding:7px 8px; }',
-		'@media (max-width: 640px) { .zsqm-form-grid-2 { grid-template-columns:1fr; } #modal_overlay > .modal.zsqm-modal { padding:12px; max-height:none; margin:0.5rem auto; } .zsqm-modal .zsqm-table, .zsqm-modal .zsqm-table tbody { display:block; width:100%; } .zsqm-modal .zsqm-table thead { display:none; } .zsqm-modal .zsqm-table tr { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 10px; padding:8px 0; border-bottom:1px solid var(--border-color-medium); } .zsqm-modal .zsqm-table td { display:block; padding:0; border-bottom:none; white-space:normal !important; } }'
+		'@media (max-width: 640px) { .zsqm-form-grid-2 { grid-template-columns:1fr; } #modal_overlay > .modal.zsqm-modal { padding:12px; max-height:none; margin:0.5rem auto; } .zsqm-modal .zsqm-table, .zsqm-modal .zsqm-table tbody { display:block; width:100%; } .zsqm-modal .zsqm-table thead { display:none; } .zsqm-modal .zsqm-table tr { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 10px; padding:8px 0; border-bottom:1px solid var(--border-color-medium); } .zsqm-modal .zsqm-table td { display:block; padding:0; border-bottom:none; white-space:normal !important; } }',
+		'.zsqm-b-info { background:var(--background-color-low); color:var(--primary-color-high); border:1px solid var(--primary-color-high); }',
+		'.zsqm-mac-layout { grid-template-columns:352px minmax(0,1fr); }',
+		'.zsqm-dev-toolbar { display:flex; flex-direction:column; gap:8px; margin:0 0 10px; }',
+		'.zsqm-dev-search { position:relative; display:flex; align-items:center; }',
+		'.zsqm-dev-search-ico { position:absolute; left:10px; display:inline-flex; color:var(--text-color-medium); pointer-events:none; }',
+		'.zsqm-dev-search-input { width:100%; box-sizing:border-box; border:1px solid var(--border-color-medium) !important; background:var(--background-color-medium) !important; color:var(--text-color-high) !important; border-radius:10px !important; padding:7px 10px 7px 32px !important; min-height:34px !important; font-size:12.5px !important; outline:none; }',
+		'.zsqm-dev-search-input:focus { border-color:var(--primary-color-high) !important; background:var(--background-color-high) !important; box-shadow:0 0 0 3px rgba(59,130,246,0.14); }',
+		'.zsqm-dev-filters { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }',
+		'.zsqm-dev-filter { border:1px solid transparent !important; background:var(--background-color-low) !important; color:var(--text-color-medium) !important; border-radius:999px !important; padding:3px 11px !important; min-height:26px !important; font-size:11.5px !important; font-weight:600 !important; cursor:pointer; box-shadow:none !important; }',
+		'.zsqm-dev-filter.is-active { background:var(--primary-color-high) !important; color:#ffffff !important; border-color:var(--primary-color-high) !important; }',
+		'.zsqm-dev-count { margin-left:auto; font-size:11.5px; color:var(--text-color-medium); font-variant-numeric:tabular-nums; white-space:nowrap; }',
+		'.zsqm-dev-list { display:flex; flex-direction:column; gap:9px; max-height:600px; overflow-y:auto; padding:2px 4px 2px 1px; }',
+		'.zsqm-dev-item { position:relative; display:flex; align-items:flex-start; gap:11px; cursor:pointer; padding:11px 11px 10px 10px; border-radius:14px; border:1px solid var(--border-color-medium); background:var(--background-color-high); color:var(--text-color-high); box-shadow:0 1px 2px rgba(15,23,42,0.04); transition:transform .15s ease, box-shadow .15s ease, border-color .15s ease, background .15s ease; }',
+		'.zsqm-dev-item:hover { background:var(--background-color-high); color:var(--text-color-high); border-color:var(--primary-color-high); box-shadow:0 6px 16px rgba(37,99,235,0.10); transform:translateY(-1px); }',
+		'.zsqm-dev-item:focus-visible { outline:2px solid var(--primary-color-high); outline-offset:2px; }',
+		'.zsqm-dev-item.is-selected { background:linear-gradient(180deg, var(--background-color-low), var(--background-color-high)); color:var(--text-color-high); border-color:var(--primary-color-high); box-shadow:0 0 0 1px var(--primary-color-high) inset, 0 6px 16px rgba(37,99,235,0.10); }',
+		'.zsqm-dev-item.is-selected::before { content:""; position:absolute; left:0; top:14px; bottom:14px; width:3px; border-radius:0 3px 3px 0; background:var(--primary-color-high); }',
+		'.zsqm-dev-item.is-blocked { border-color:var(--error-color-high); }',
+		'.zsqm-dev-item.is-idle { opacity:.82; }',
+		'.zsqm-dev-item.is-idle:hover { opacity:1; }',
+		'.zsqm-dev-avatar { position:relative; width:42px; height:42px; flex:0 0 42px; border-radius:13px; display:flex; align-items:center; justify-content:center; background:var(--background-color-low); color:var(--primary-color-high); border:1px solid var(--primary-color-high); }',
+		'.zsqm-dev-item.is-all .zsqm-dev-avatar { background:linear-gradient(135deg, #2563eb, #3b82f6); color:#ffffff; border-color:transparent; box-shadow:0 4px 10px rgba(37,99,235,0.25); }',
+		'.zsqm-dev-avatar.kind-tv, .zsqm-dev-avatar.kind-desktop, .zsqm-dev-avatar.kind-laptop, .zsqm-dev-avatar.kind-nas { background:var(--background-color-low); color:var(--primary-color-high); border-color:var(--primary-color-high); }',
+		'.zsqm-dev-avatar.kind-camera, .zsqm-dev-avatar.kind-router, .zsqm-dev-avatar.kind-iot, .zsqm-dev-avatar.kind-printer { background:var(--background-color-low); color:var(--success-color-high); border-color:var(--success-color-high); }',
+		'.zsqm-dev-bell { position:absolute; right:-4px; top:-4px; width:18px; height:18px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:var(--primary-color-high); color:#ffffff; border:2px solid var(--background-color-high); box-shadow:0 2px 5px rgba(37,99,235,0.3); }',
+		'.zsqm-dev-body { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:3px; }',
+		'.zsqm-dev-top { display:flex; align-items:center; gap:6px; min-width:0; }',
+		'.zsqm-dev-name { font-size:13px; font-weight:700; color:var(--text-color-high); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:0 1 auto; min-width:0; }',
+		'.zsqm-dev-status-dot { width:8px; height:8px; border-radius:50%; flex:0 0 8px; background:var(--border-color-high); box-shadow:0 0 0 2px var(--background-color-high); }',
+		'.zsqm-dev-status-dot.is-on { background:#10b981; box-shadow:0 0 0 2px var(--background-color-low); }',
+		'.zsqm-dev-badges { display:flex; flex-wrap:wrap; gap:4px; margin-left:auto; justify-content:flex-end; }',
+		'.zsqm-dev-badges .zsqm-badge { padding:1px 6px; font-size:10px; border-radius:999px; white-space:nowrap; }',
+		'.zsqm-dev-sub { font-size:11px; color:var(--text-color-medium); font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }',
+		'.zsqm-dev-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:2px; font-size:11px; }',
+		'.zsqm-dev-rxtx { color:var(--text-color-medium); font-variant-numeric:tabular-nums; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }',
+		'.zsqm-dev-tot { color:var(--text-color-high); font-variant-numeric:tabular-nums; flex-shrink:0; font-size:11.5px; }',
+		'.zsqm-dev-chev { color:var(--text-color-medium); opacity:.55; align-self:center; display:inline-flex; flex:0 0 auto; margin-left:-2px; transition:transform .15s ease, opacity .15s ease; }',
+		'.zsqm-dev-item:hover .zsqm-dev-chev { opacity:1; transform:translateX(2px); color:var(--primary-color-high); }',
+		'.zsqm-ico { display:block; flex:0 0 auto; }',
+		'@media (max-width: 920px) { .zsqm-mac-layout { grid-template-columns:1fr; } .zsqm-dev-list { max-height:440px; } }',
+		'#modal_overlay > .modal.zsqm-modal.zsqm-quick-modal { width:min(430px, calc(100% - 1.25rem)); max-width:calc(100% - 1.25rem); padding:0; border-radius:22px; border:1px solid var(--border-color-medium); overflow:hidden; box-shadow:0 24px 64px rgba(15,23,42,0.24); background:var(--background-color-high); }',
+		'.zsqm-quick-modal > h4 { display:none !important; }',
+		'.zsqm-quick-body { display:flex; flex-direction:column; color:var(--text-color-high); }',
+		'.zsqm-qp-hero { padding:18px 18px 14px; background:linear-gradient(180deg, var(--background-color-low), var(--background-color-high) 88%); border-bottom:1px solid var(--border-color-medium); }',
+		'.zsqm-qp-hero-top { display:flex; align-items:flex-start; gap:13px; }',
+		'.zsqm-qp-avatar { position:relative; width:64px; height:64px; flex:0 0 64px; border-radius:18px; display:flex; align-items:center; justify-content:center; background:var(--background-color-high); color:var(--primary-color-high); border:1px solid var(--primary-color-high); box-shadow:0 6px 16px rgba(37,99,235,0.12); }',
+		'.zsqm-qp-avatar.kind-camera, .zsqm-qp-avatar.kind-router, .zsqm-qp-avatar.kind-iot, .zsqm-qp-avatar.kind-printer { color:var(--success-color-high); border-color:var(--success-color-high); }',
+		'.zsqm-qp-avatar.kind-tv, .zsqm-qp-avatar.kind-desktop, .zsqm-qp-avatar.kind-laptop, .zsqm-qp-avatar.kind-nas { color:var(--primary-color-high); border-color:var(--primary-color-high); }',
+		'.zsqm-qp-avatar-bell { position:absolute; right:-5px; top:-5px; width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:var(--primary-color-high); color:#ffffff; border:2px solid var(--background-color-high); }',
+		'.zsqm-qp-titling { flex:1 1 auto; min-width:0; padding-top:2px; }',
+		'.zsqm-qp-name { font-size:17px; font-weight:800; letter-spacing:-0.01em; color:var(--text-color-high); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.3; }',
+		'.zsqm-qp-status { display:flex; align-items:center; gap:5px; margin-top:4px; font-size:12px; color:var(--text-color-medium); }',
+		'.zsqm-qp-status-dot { width:7px; height:7px; border-radius:50%; background:var(--border-color-high); display:inline-block; }',
+		'.zsqm-qp-status.is-on { color:var(--success-color-high); }',
+		'.zsqm-qp-status.is-on .zsqm-qp-status-dot { background:#10b981; }',
+		'.zsqm-qp-badges { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }',
+		'.zsqm-qp-badges .zsqm-badge { border-radius:999px; font-size:10.5px; padding:1px 7px; }',
+		'.zsqm-qp-close { flex:0 0 auto; width:32px; height:32px; border-radius:50%; border:1px solid var(--border-color-medium) !important; background:var(--background-color-high) !important; color:var(--text-color-medium) !important; display:inline-flex; align-items:center; justify-content:center; padding:0 !important; min-height:0 !important; cursor:pointer; font-weight:700; }',
+		'.zsqm-qp-close:hover { color:var(--text-color-high) !important; border-color:var(--border-color-high) !important; }',
+		'.zsqm-qp-idrow { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }',
+		'.zsqm-qp-idchip { display:inline-flex; align-items:center; gap:5px; padding:4px 9px; border-radius:999px; background:var(--background-color-high); border:1px solid var(--border-color-medium); color:var(--text-color-high); font-size:11.5px; max-width:100%; }',
+		'.zsqm-qp-idchip.mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }',
+		'.zsqm-qp-traffic { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:12px; }',
+		'.zsqm-qp-stat { padding:9px 10px; border-radius:12px; background:var(--background-color-high); border:1px solid var(--border-color-medium); min-width:0; }',
+		'.zsqm-qp-stat-k { font-size:10.5px; color:var(--text-color-medium); margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }',
+		'.zsqm-qp-stat-v { font-size:13.5px; font-weight:700; color:var(--text-color-high); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }',
+		'.zsqm-qp-list { padding:4px 18px 6px; }',
+		'.zsqm-qp-section { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:11px 0 6px; font-size:12px; font-weight:700; color:var(--text-color-high); }',
+		'.zsqm-qp-section-hint { font-size:10.5px; font-weight:500; color:var(--text-color-medium); }',
+		'.zsqm-qp-row { display:flex; align-items:center; gap:11px; padding:12px 0; border-top:1px solid var(--border-color-medium); color:var(--text-color-high); text-decoration:none; min-height:24px; }',
+		'.zsqm-qp-row.is-clickable { cursor:pointer; border-radius:10px; padding-left:4px; padding-right:4px; margin-left:-4px; margin-right:-4px; transition:background .14s ease; }',
+		'.zsqm-qp-row.is-clickable:hover { background:var(--background-color-medium); }',
+		'.zsqm-qp-row.is-clickable:focus-visible { outline:2px solid var(--primary-color-high); outline-offset:1px; }',
+		'.zsqm-qp-row-switch { cursor:pointer; }',
+		'.zsqm-qp-row-switch.is-disabled { cursor:not-allowed; opacity:.65; }',
+		'.zsqm-qp-ico { width:26px; height:26px; flex:0 0 26px; display:inline-flex; align-items:center; justify-content:center; color:var(--text-color-high); }',
+		'.zsqm-qp-row-main { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:2px; }',
+		'.zsqm-qp-row-title { font-size:14px; font-weight:600; color:var(--text-color-high); line-height:1.35; }',
+		'.zsqm-qp-row-sub { font-size:11px; color:var(--text-color-medium); line-height:1.4; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }',
+		'.zsqm-qp-row-end { display:inline-flex; align-items:center; gap:4px; flex:0 0 auto; max-width:58%; justify-content:flex-end; }',
+		'.zsqm-qp-val { font-size:12px; color:var(--text-color-high); font-weight:600; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }',
+		'.zsqm-qp-val.is-empty { color:var(--text-color-medium); font-weight:500; }',
+		'.zsqm-qp-val.is-active { color:var(--primary-color-high); }',
+		'.zsqm-qp-chev { color:var(--text-color-medium); opacity:.6; display:inline-flex; }',
+		'.zsqm-switch { position:relative; display:inline-flex; align-items:center; flex:0 0 auto; }',
+		'.zsqm-switch-input { position:absolute !important; opacity:0 !important; width:0 !important; height:0 !important; min-width:0 !important; min-height:0 !important; margin:0 !important; padding:0 !important; pointer-events:none; }',
+		'.zsqm-switch-track { width:46px; height:27px; border-radius:999px; background:var(--border-color-high); display:inline-flex; align-items:center; padding:3px; box-sizing:border-box; transition:background .18s ease; }',
+		'.zsqm-switch-thumb { width:21px; height:21px; border-radius:50%; background:#ffffff; box-shadow:0 2px 5px rgba(15,23,42,0.22); transition:transform .18s ease; }',
+		'.zsqm-switch-input:checked + .zsqm-switch-track { background:var(--primary-color-high); }',
+		'.zsqm-switch-input:checked + .zsqm-switch-track .zsqm-switch-thumb { transform:translateX(19px); }',
+		'.zsqm-switch-input:focus-visible + .zsqm-switch-track { outline:2px solid var(--primary-color-high); outline-offset:2px; }',
+		'.zsqm-switch-danger .zsqm-switch-input:checked + .zsqm-switch-track { background:#dc2626; }',
+		'.zsqm-switch-input:disabled + .zsqm-switch-track { opacity:.5; }',
+		'.zsqm-qp-footer { padding:2px 18px 16px; }',
+		'.zsqm-qp-other-note, .zsqm-qp-ro-note, .zsqm-qp-notice { margin:0 0 10px; padding:9px 11px; border-radius:10px; background:var(--background-color-medium); border:1px solid var(--border-color-medium); font-size:11.5px; color:var(--text-color-high); line-height:1.5; }',
+		'.zsqm-qp-ro-note, .zsqm-qp-notice.is-warn { background:var(--background-color-low); color:var(--warn-color-high); border-color:var(--warn-color-high); }',
+		'.zsqm-qp-notice.is-ok { background:var(--background-color-low); color:var(--success-color-high); border-color:var(--success-color-high); }',
+		'.zsqm-qp-notice.is-err { background:var(--background-color-low); color:var(--error-color-high); border-color:var(--error-color-high); }',
+		'.zsqm-qp-foot, #modal_overlay > .modal.zsqm-quick-modal .zsqm-qp-foot.button-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:flex-end; margin-top:4px; }',
+		'.zsqm-qp-foot-btn { display:inline-flex; align-items:center; justify-content:center; gap:5px; border-radius:11px !important; padding:8px 13px !important; min-height:36px !important; font-size:12.5px !important; font-weight:700 !important; border:1px solid var(--border-color-high) !important; background:var(--background-color-low) !important; color:var(--text-color-high) !important; cursor:pointer; box-shadow:none !important; }',
+		'#modal_overlay > .modal.zsqm-quick-modal .zsqm-qp-foot.button-row > .zsqm-qp-foot-btn { margin:0 !important; }',
+		'.zsqm-qp-foot-btn:hover { border-color:var(--primary-color-high) !important; background:var(--background-color-low) !important; color:var(--text-color-high) !important; }',
+		'.zsqm-qp-foot-btn.primary { order:2; flex:1 1 auto; background:linear-gradient(135deg, #2563eb, #3b82f6) !important; color:#ffffff !important; border-color:transparent !important; box-shadow:0 6px 14px rgba(37,99,235,0.25) !important; }',
+		'.zsqm-qp-foot-btn.primary:hover { filter:brightness(0.96); color:#ffffff !important; }',
+		'.zsqm-qp-foot-btn.danger { background:var(--background-color-low) !important; color:var(--error-color-high) !important; border-color:var(--error-color-high) !important; }',
+		'.zsqm-qp-foot-btn:disabled { opacity:.55; cursor:not-allowed; }',
+		'.zsqm-qp-sheet-head { display:flex; align-items:center; gap:10px; padding:16px 16px 13px; border-bottom:1px solid var(--border-color-medium); background:linear-gradient(180deg, var(--background-color-low), var(--background-color-high) 95%); }',
+		'.zsqm-qp-back { flex:0 0 auto; width:34px; height:34px; border-radius:50%; border:1px solid var(--border-color-medium) !important; background:var(--background-color-high) !important; color:var(--text-color-high) !important; display:inline-flex; align-items:center; justify-content:center; padding:0 !important; min-height:0 !important; cursor:pointer; }',
+		'.zsqm-qp-sheet-title-wrap { flex:1 1 auto; min-width:0; }',
+		'.zsqm-qp-sheet-title { font-size:15.5px; font-weight:800; color:var(--text-color-high); line-height:1.3; }',
+		'.zsqm-qp-sheet-sub { margin-top:2px; font-size:11.5px; color:var(--text-color-medium); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }',
+		'.zsqm-qp-sheet-body { padding:14px 18px 4px; display:flex; flex-direction:column; gap:11px; }',
+		'.zsqm-qp-sheet .zsqm-qp-foot { padding:10px 18px 16px; }',
+		'.zsqm-qp-field-label { font-size:12px; font-weight:700; color:var(--text-color-high); margin-bottom:-3px; }',
+		'.zsqm-qp-presets { display:flex; flex-wrap:wrap; gap:7px; }',
+		'.zsqm-qp-preset, .zsqm-qp-mini { border:1px solid var(--border-color-high) !important; background:var(--background-color-low) !important; color:var(--text-color-high) !important; border-radius:999px !important; padding:5px 11px !important; min-height:29px !important; font-size:11.5px !important; font-weight:600 !important; cursor:pointer; box-shadow:none !important; }',
+		'.zsqm-qp-preset:hover, .zsqm-qp-mini:hover { border-color:var(--primary-color-high) !important; color:var(--primary-color-high) !important; background:var(--background-color-low) !important; }',
+		'.zsqm-qp-preset.is-active { background:var(--primary-color-high) !important; color:#ffffff !important; border-color:var(--primary-color-high) !important; }',
+		'.zsqm-qp-form-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }',
+		'.zsqm-qp-field { display:flex; flex-direction:column; gap:5px; font-size:11.5px; color:var(--text-color-high); min-width:0; }',
+		'.zsqm-qp-input-wrap { position:relative; display:flex; align-items:center; }',
+		'.zsqm-qp-input { width:100% !important; box-sizing:border-box; border-radius:10px !important; border:1px solid var(--border-color-high) !important; background:var(--background-color-high) !important; color:var(--text-color-high) !important; padding:7px 10px !important; min-height:36px !important; font-size:13px !important; }',
+		'.zsqm-qp-input:focus { border-color:var(--primary-color-high) !important; box-shadow:0 0 0 3px rgba(59,130,246,0.14); outline:none; }',
+		'.zsqm-qp-input-wrap .zsqm-qp-input { padding-right:54px !important; }',
+		'.zsqm-qp-unit { position:absolute; right:10px; font-size:10.5px; color:var(--text-color-medium); pointer-events:none; }',
+		'.zsqm-qp-days { display:flex; flex-wrap:wrap; gap:6px; }',
+		'.zsqm-qp-day { display:inline-flex !important; align-items:center; gap:4px; padding:5px 9px; border-radius:999px; border:1px solid var(--border-color-high); background:var(--background-color-low); color:var(--text-color-high); font-size:11.5px; font-weight:600; cursor:pointer; flex-direction:row !important; }',
+		'.zsqm-qp-day:has(input:checked) { background:var(--background-color-low); color:var(--primary-color-high); border-color:var(--primary-color-high); }',
+		'.zsqm-qp-day-presets { display:flex; flex-wrap:wrap; gap:6px; }',
+		'.zsqm-qp-time-row { display:flex; align-items:flex-end; gap:8px; }',
+		'.zsqm-qp-time-row .zsqm-qp-field { flex:1 1 0; }',
+		'.zsqm-qp-time-sep { padding-bottom:9px; color:var(--text-color-medium); font-size:12px; }',
+		'.zsqm-qp-note { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:9px 11px; border-radius:10px; background:var(--background-color-low); border:1px solid var(--warn-color-high); color:var(--warn-color-high); font-size:11.5px; line-height:1.5; }',
+		'.zsqm-qp-note-text { flex:1 1 180px; }',
+		'.zsqm-qp-note-btn { flex:0 0 auto; border:1px solid var(--warn-color-high) !important; background:var(--background-color-high) !important; color:var(--warn-color-high) !important; border-radius:8px !important; padding:4px 9px !important; min-height:28px !important; font-size:11.5px !important; font-weight:700 !important; cursor:pointer; }',
+		'.zsqm-qp-error { padding:8px 10px; border-radius:9px; background:var(--background-color-low); border:1px solid var(--error-color-high); color:var(--error-color-high); font-size:11.5px; line-height:1.5; }',
+		'.zsqm-qp-tip { font-size:11px; color:var(--text-color-medium); line-height:1.55; padding-bottom:2px; }',
+		'@media (max-width: 640px) { #modal_overlay > .modal.zsqm-modal.zsqm-quick-modal { width:calc(100% - 0.75rem); max-width:calc(100% - 0.75rem); margin:0.5rem auto; border-radius:18px; } .zsqm-qp-traffic { grid-template-columns:repeat(3, 1fr); gap:6px; } .zsqm-qp-form-grid { grid-template-columns:1fr; } .zsqm-qp-list, .zsqm-qp-footer { padding-left:14px; padding-right:14px; } .zsqm-qp-hero { padding:15px 14px 12px; } .zsqm-qp-sheet-body { padding:12px 14px 4px; } .zsqm-qp-sheet .zsqm-qp-foot { padding:9px 14px 14px; } }',
 	].join('\n');
 })();
 
-return view.extend({
+return view.extend(Object.assign({}, sqmWizard.methods, sqmAudit.methods, sqmDrill.methods, sqmDevice.methods, {
 	activePanel: 'overview',
 	selectedMac: 'ALL',
 	pieDimension: 'app',
@@ -866,16 +985,32 @@ return view.extend({
 	connSortDir: -1,
 	pollPaused: false,
 	weightDraft: null,
+	guideDismissed: false,
 	lastStatus: null,
 	lastMacSnap: null,
 	lastConns: null,
+	lastHistory: null,
+	lastAlerts: null,
 	mapWrap: null,
 	devListScrollTop: 0,
 	devListHovered: false,
 	devListHoldUntil: 0,
 	clientOrderKeys: null,
+	devQuery: '',
+	devFilter: 'all',
 	panelReqSeq: 0,
 	netAliasMap: {},
+	/* Last action / poll feedback shown below the page header. */
+	lastFeedback: null,
+	busyCount: 0,
+	lastRefreshTs: 0,
+	pollError: '',
+	/* Drill snapshots: persisted browser-side, never sent to the device. */
+	drillSnaps: null,
+	drillSelected: null,
+	drillSelectionInit: false,
+	drillForm: null,
+	drillImportError: '',
 
 	execJson: function(args, fallback) {
 		return fs.exec_direct('/usr/sbin/sqm-npu-ctl', args, 'json').then(function(res) {
@@ -883,6 +1018,35 @@ return view.extend({
 		}).catch(function() {
 			return fallback || {};
 		});
+	},
+
+	/*
+	 * Like execJson() but a failed or empty status read is surfaced to
+	 * the caller so the UI can flag stale data (execJson() silently
+	 * substitutes its fallback, which hides a dead rpcd daemon).
+	 */
+	execJsonStrict: function(args) {
+		return fs.exec_direct('/usr/sbin/sqm-npu-ctl', args, 'json').then(function(res) {
+			if (!res || typeof res !== 'object' || Array.isArray(res))
+				throw new Error('sqm-npu-ctl 未返回有效状态');
+			return res;
+		});
+	},
+
+	withSession: function(args) {
+		var out = Array.isArray(args) ? args.slice() : [];
+		if (typeof L !== 'undefined' && L.env && L.env.sessionid)
+			out.push('--session=' + String(L.env.sessionid));
+		return out;
+	},
+
+	isReadOnly: function() {
+		try {
+			return (typeof L !== 'undefined' && typeof L.hasViewPermission === 'function' &&
+				L.hasViewPermission() === false);
+		} catch (e) {
+			return false;
+		}
 	},
 
 	commitSqmUci: function() {
@@ -965,7 +1129,9 @@ return view.extend({
 		return Promise.all([
 			uci.load('sqm-npu'),
 			self.execJson(['status'], {}),
-			self.execJson(['mac-snap'], { available: false, clients: [], rules: [] })
+			self.execJson(['mac-snap'], { available: false, clients: [], rules: [] }),
+			self.execJson(['history'], { available: false, entries: [] }),
+			self.execJson(['alerts'], { available: false, entries: [] })
 		]);
 	},
 
@@ -1199,12 +1365,19 @@ return view.extend({
 		]);
 	},
 
+
+
 	renderHeroAndTabs: function() {
 		var self = this;
 		var st = self.lastStatus || {};
 		var cfg = st.config || {};
 		var ar = st.autorate || {};
 		var ms = self.lastMacSnap || {};
+		var hist = self.lastHistory || {};
+		var histEntries = Array.isArray(hist.entries) ? hist.entries : [];
+		var alerts = self.lastAlerts || {};
+		var alertUnacked = Number(alerts.unacked) || 0;
+		var ro = self.isReadOnly();
 		var hwSqm = (st.experimental_sqm === 'Y');
 		var enabled = hwSqm || !!cfg.enabled;
 		var queueSplit = enabled && !!cfg.queue_split;
@@ -1244,7 +1417,7 @@ return view.extend({
 			{
 				id: 'rules',
 				title: '4 · 应用规则中心',
-				badge: totalOaf + ' 条规则',
+				badge: totalOaf + ' 条规则' + (self.customTextRef && self.customTextRef.dirty ? ' · 未保存' : ''),
 				meta: dbInfo.present ? (dbInfo.shortText + ' · 自定义 .cfg') : '外部 oaf.db · 自定义 .cfg',
 				hasDbIcon: true,
 				dbOk: dbInfo.present && dbInfo.valid && dbInfo.enabled
@@ -1260,8 +1433,35 @@ return view.extend({
 				title: '6 · 参数配置',
 				badge: enabled ? _('运行中') : _('已停用'),
 				meta: '带宽 · 队列权重 · H-QoS · 动态调速'
+			},
+			{
+				id: 'audit',
+				title: '7 · 变更审计',
+				badge: (hist.available === false ? '读取失败' : (histEntries.length ? (histEntries.length + ' 条') : '暂无记录')) +
+					(alertUnacked ? (' · ' + alertUnacked + ' 告警待确认') : ''),
+				meta: '告警确认 · 配置差异 · 权重/限速回滚'
+			},
+			{
+				id: 'drill',
+				title: '8 · 演习回放',
+				badge: ((self.drillSnaps || []).length) + ' 条快照',
+				meta: '多次演练对比 · 场景复现 · 导入导出'
 			}
 		];
+
+		/* Rules editing and drill capture intentionally skip polling so a
+		 * redraw cannot reset the textarea / selected snapshots. */
+		var holdPoll = self.activePanel === 'drill' || self.activePanel === 'rules';
+		var freshness = holdPoll
+			? (self.lastRefreshTs ? ('本页不自动刷新 · 最近 ' + fmtClock(self.lastRefreshTs)) : '本页不自动刷新')
+			: (self.pollPaused
+				? '刷新已暂停'
+				: (self.pollError ? '刷新异常' : ('实时 · ' + (self.lastRefreshTs ? fmtClock(self.lastRefreshTs) : '—'))));
+		var freshnessCls = (holdPoll && !self.pollError) ? '' : (self.pollPaused ? ' is-paused' : (self.pollError ? ' is-err' : ''));
+		var freshnessTitle = self.pollError
+			? ('最近一次状态读取失败：' + self.pollError)
+			: (holdPoll ? '本页不自动轮询，避免打断输入与勾选；点击「刷新当前」可手动读取最新状态'
+				: (self.pollPaused ? '自动刷新已暂停，点击右侧按钮恢复' : '自动刷新间隔约 3 秒；显示最近一次成功读取的时间'));
 
 		return E('div', {}, [
 			E('div', { 'class': 'zsqm-hero' }, [
@@ -1270,6 +1470,10 @@ return view.extend({
 					E('span', { 'class': 'zsqm-pill ' + (enabled ? 'zsqm-pill-ok' : (uciEn ? 'zsqm-pill-warn' : 'zsqm-pill-off')) },
 						enabled ? ('NPU 流控运行中 · ' + (cfg.wan_dev || 'auto')) : (uciEn ? _('Pending Apply / Rolled Back') : _('Disabled'))),
 					E('span', { 'class': 'zsqm-pill ' + modeCls }, modeText),
+					ro ? E('span', {
+						'class': 'zsqm-pill zsqm-pill-warn',
+						'title': '当前账号仅有只读权限：可查看监控、审计与告警，修改操作需管理员授予写权限组'
+					}, '只读权限') : '',
 					E('span', {
 						'class': 'zsqm-pill zsqm-pill-click ' + dbInfo.pillCls,
 						'title': dbInfo.detailText + '（点击跳转应用规则中心）',
@@ -1284,11 +1488,20 @@ return view.extend({
 					])
 				]),
 				E('div', { 'class': 'zsqm-btn-row' }, [
+					E('button', {
+						'type': 'button',
+						'class': 'cbi-button cbi-button-action',
+						'title': '按运营商签约带宽推荐限速，并一键完成首次启用（不包含任何内置规则库）',
+						'click': function() { self.openSetupGuide(); }
+					}, '配置向导'),
+					E('span', { 'class': 'zsqm-freshness' + freshnessCls, 'title': freshnessTitle }, freshness),
+					self.busyCount > 0 ? E('span', { 'class': 'zsqm-pill zsqm-pill-warn' }, '操作执行中…') : '',
 					ar && ar.running ? E('span', { 'class': 'zsqm-pill zsqm-pill-ok' },
 						'Autorate ' + (Number(ar.rtt_ms) || 0).toFixed(1) + ' ms (Δ+' + (Number(ar.delta_ms) || 0).toFixed(1) + ' ms)') : '',
 					E('button', {
 						'type': 'button',
 						'class': 'cbi-button',
+						'title': self.pollPaused ? '恢复每约 3 秒自动读取设备状态' : '暂停自动刷新，保留当前画面',
 						'click': function() {
 							self.pollPaused = !self.pollPaused;
 							self.refreshActiveView();
@@ -1296,16 +1509,44 @@ return view.extend({
 					}, self.pollPaused ? _('Resume') : _('Pause'))
 				])
 			]),
-			E('div', { 'class': 'zsqm-nav' }, tabs.map(function(t) {
+			(st.warnings && st.warnings.length) ? E('div', { 'class': 'zsqm-alertbar', 'role': 'status' }, [
+				E('div', { 'class': 'zsqm-alertbar-head' }, [
+					E('strong', {}, '设备告警' + (alertUnacked ? ('（' + alertUnacked + ' 条待确认）') : '')),
+					E('button', {
+						'type': 'button', 'class': 'cbi-button zsqm-btn-sm',
+						'click': function() {
+							self.activePanel = 'audit';
+							self.refreshActiveView();
+							return self.fetchPanelData(false);
+						}
+					}, '查看告警历史与确认')
+				])
+			].concat((st.warnings || []).map(function(w) {
+				return E('div', { 'class': 'zsqm-alertbar-item' }, '⚠ ' + String(w));
+			}))) : '',
+			self.renderFeedbackBar(),
+			self.renderStaleBar(),
+			E('div', { 'class': 'zsqm-nav', 'role': 'tablist', 'aria-label': 'SQM 功能页签' }, tabs.map(function(t) {
 				var active = (self.activePanel === t.id);
 				return E('div', {
 					'class': 'zsqm-tab' + (active ? ' is-active' : ''),
+					'data-panel': t.id,
+					'role': 'tab',
+					'aria-selected': active ? 'true' : 'false',
+					'tabindex': active ? '0' : '-1',
+					'keydown': function(ev) {
+						if (ev.key === 'Enter' || ev.key === ' ') {
+							ev.preventDefault();
+							ev.currentTarget.click();
+						}
+					},
 					'click': function() {
 						self.activePanel = t.id;
 						if (t.id === 'rules')
 							self.ensureCustomOafLoaded();
 						self.refreshActiveView();
-						if ((t.id === 'flows' && !self.lastConns) ||
+						if (t.id === 'audit' ||
+						    (t.id === 'flows' && !self.lastConns) ||
 						    (t.id === 'behavior' && self.histRangeMode !== 'today') ||
 						    (t.id !== 'behavior' && self.histRangeMode !== 'today'))
 							self.fetchPanelData(false);
@@ -1326,6 +1567,7 @@ return view.extend({
 		]);
 	},
 
+
 	renderOverviewPanel: function() {
 		var self = this;
 		var st = self.lastStatus || {};
@@ -1339,6 +1581,9 @@ return view.extend({
 		var enabled = hwSqm || !!cfg.enabled;
 		var queueSplit = enabled && !!cfg.queue_split;
 		var totalOaf = (Number(cfg.domain_rules) || 0) + (Number(cfg.sig_rules) || 0);
+		var capUsed = Number(cfg.cap_buckets) || 0;
+		var capMax = Number(cfg.cap_buckets_max) || 2028;
+		var capPct = capMax > 0 ? Math.min(100, Math.round(capUsed * 100 / capMax)) : 0;
 
 		var totalBytes = 0;
 		qs.forEach(function(q) { totalBytes += Number(q.bytes) || 0; });
@@ -1366,6 +1611,7 @@ return view.extend({
 		var dsBtText = describeDsBtStatus(cfg, queueSplit);
 
 		return E('div', {}, [
+			this.renderGuideCallout(),
 			E('div', { 'class': 'zsqm-kpis' }, [
 				E('div', { 'class': 'cbi-section zsqm-card' }, [
 					E('div', { 'class': 'zsqm-kpi-lbl' }, '队列调度状态'),
@@ -1410,14 +1656,20 @@ return view.extend({
 					E('div', { 'class': 'zsqm-kpi-val' },
 						((st.host_limits || []).length + (st.app_limits || []).length) + ' 条硬件限速'),
 					E('div', { 'class': 'zsqm-kpi-foot' },
-						'主机限速 ' + ((st.host_limits || []).length) + ' 条 · 应用限速 ' + ((st.app_limits || []).length) + ' 条 · 在线终端 ' + ((ms.clients || []).length) + ' 台')
+						'主机限速 ' + ((st.host_limits || []).length) + ' 条 · 应用限速 ' + ((st.app_limits || []).length) + ' 条 · 在线终端 ' + ((ms.clients || []).length) + ' 台' +
+						' · 流控桶 ' + capUsed + '/' + capMax + ' (' + capPct + '%)' +
+						'')
 				])
 			]),
 
 			E('div', { 'class': 'cbi-section zsqm-card', 'style': 'margin-bottom:14px;' }, [
 				E('div', { 'class': 'zsqm-sec-hd' }, [
+					E('div', {}, [
 					E('div', { 'class': 'zsqm-sec-title' },
-						queueSplit ? 'Q0–Q7 硬件队列实时负载与无损权重热调' : 'Q0–Q7 硬件队列实时负载（当前为均匀 4096 B 队列）'),
+						queueSplit ? 'Q0–Q7 硬件队列流量构成与权重热调' : 'Q0–Q7 硬件队列流量构成（当前为均匀 4096 B 队列）'),
+					E('div', { 'class': 'zsqm-muted', 'style': 'margin-top:2px;' },
+						'口径：队列累计字节（「重置计数」后归零）· 条长 = 各队列占比 · 右列为 DWRR 权重或 4096 B 上限')
+				]),
 					E('div', { 'class': 'zsqm-btn-row' }, WEIGHT_PRESETS.map(function(pr) {
 						var isActive = (activePresetId === pr.id);
 						return E('button', {
@@ -1502,7 +1754,8 @@ return view.extend({
 					queueSplit
 						? '当前暂无应用命中记录，产生匹配 OAF 规则的业务流量后将在此实时显示。'
 						: '当前未加载 OAF 规则或未启动流控（零内置规则模式，所有流量按五元组均匀散列至 Q0–Q7）。')
-			])
+			]),
+			this.renderGlossaryCard()
 		]);
 	},
 
@@ -1622,7 +1875,12 @@ return view.extend({
 						'type': 'button',
 						'class': 'cbi-button zsqm-btn-sm',
 						'click': function() {
-							return fs.exec('/usr/sbin/sqm-npu-ctl', ['hist-flush', '--force']).then(function(res) {
+							if (self.isReadOnly()) {
+								self.setFeedback('warn', '当前账号只有只读权限', '无法手动归档行为历史。');
+								self.refreshActiveView(true);
+								return;
+							}
+							return fs.exec('/usr/sbin/sqm-npu-ctl', self.withSession(['hist-flush', '--force'])).then(function(res) {
 								if (res && res.code !== 0)
 									throw new Error((res.stderr || res.stdout || '').trim() || ('exit ' + res.code));
 								var info = {};
@@ -1731,32 +1989,8 @@ return view.extend({
 			return '';
 		};
 
-		var devCards = [allEntry].concat(orderedClients).map(function(c) {
-			var isSel = (c.mac === self.selectedMac);
-			var tot = (Number(c.rx_bytes) || 0) + (Number(c.tx_bytes) || 0);
-			return E('div', {
-				'class': 'zsqm-dev-item' + (isSel ? ' is-selected' : ''),
-				'data-mac': c.mac,
-				'click': function() {
-					self.selectedMac = c.mac;
-					self.refreshActiveView();
-				}
-			}, [
-				E('div', { 'style': 'display:flex;justify-content:space-between;align-items:center;gap:6px;' }, [
-					E('strong', { 'style': 'font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' },
-						[c.hostname || c.ip || c.mac]),
-					renderPolicyBadge(c)
-				]),
-				E('div', { 'class': 'zsqm-muted', 'style': 'font-size:11.5px;margin-top:3px;display:flex;justify-content:space-between;gap:6px;' }, [
-					E('span', { 'style': 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' }, c.mac === 'ALL' ? c.ip : ((c.ip || 'IPv6/二层') + ' · ' + c.mac)),
-					E('strong', { 'class': 'zsqm-dev-tot', 'style': 'color:var(--text-color-high);flex-shrink:0;' }, fmtBytes(tot))
-				]),
-				c.mac !== 'ALL' ? E('div', { 'class': 'zsqm-dev-rxtx zsqm-muted', 'style': 'font-size:11px;margin-top:2px;' },
-					'↓ ' + fmtBytes(c.rx_bytes) + ' · ↑ ' + fmtBytes(c.tx_bytes)) : ''
-			]);
-		});
-
-		var devListEl = E('div', { 'class': 'zsqm-dev-list' }, devCards);
+		var devSection = self.buildDeviceListSection(allEntry, orderedClients);
+		var devListEl = devSection.list;
 		devListEl.addEventListener('scroll', function(ev) {
 			self.devListScrollTop = ev.target.scrollTop;
 			self.devListHoldUntil = Date.now() + 2500;
@@ -1787,7 +2021,7 @@ return view.extend({
 			E('div', { 'class': 'zsqm-mac-layout' }, [
 				E('div', { 'class': 'cbi-section zsqm-card' }, [
 					E('div', { 'class': 'zsqm-sec-hd' }, [
-						E('div', { 'class': 'zsqm-sec-title' }, '内网终端列表'),
+						E('div', { 'class': 'zsqm-sec-title' }, '终端设备'),
 						E('div', { 'style': 'display:flex;gap:4px;' }, [
 							E('button', {
 								'type': 'button',
@@ -1807,6 +2041,7 @@ return view.extend({
 							}, '清空今日')
 						])
 					]),
+					devSection.toolbar,
 					devListEl
 				]),
 
@@ -1957,7 +2192,7 @@ return view.extend({
 
 		var doPurge = function(args) {
 			histErrEl.style.display = 'none';
-			return fs.exec('/usr/sbin/sqm-npu-ctl', args).then(function(res) {
+			return fs.exec('/usr/sbin/sqm-npu-ctl', self.withSession(args)).then(function(res) {
 				if (res && res.code !== 0)
 					throw new Error((res.stderr || res.stdout || '').trim() || ('exit ' + res.code));
 				var info = {};
@@ -4037,9 +4272,14 @@ return view.extend({
 						'type': 'button',
 						'class': 'cbi-button cbi-button-reset',
 						'click': function() {
+							if (self.isReadOnly()) {
+								self.setFeedback('warn', '当前账号只有只读权限', '无法清除硬件限速规则。');
+								self.refreshActiveView(true);
+								return;
+							}
 							return Promise.all([
-								fs.exec('/usr/sbin/sqm-npu-ctl', ['flow-limit', 'clear']),
-								fs.exec('/usr/sbin/sqm-npu-ctl', ['app-limit', 'clear'])
+								fs.exec('/usr/sbin/sqm-npu-ctl', self.withSession(['flow-limit', 'clear'])),
+								fs.exec('/usr/sbin/sqm-npu-ctl', self.withSession(['app-limit', 'clear']))
 							]).then(function() {
 								return self.runCtlAndRefresh(['host-limit', 'clear'], _('Cleared all per-flow, group, and MAC hardware rate limits.'));
 							});
@@ -4112,28 +4352,52 @@ return view.extend({
 	 */
 	runCtlAndRefresh: function(args, okMsg, verifyOpts) {
 		var self = this;
-		return fs.exec('/usr/sbin/sqm-npu-ctl', args).then(function(res) {
+		if (self.isReadOnly()) {
+			self.setFeedback('warn', '当前账号只有只读权限', '请由管理员授予 luci-app-zte-sqm-write 访问组后再执行修改操作。');
+			self.refreshActiveView(true);
+			return Promise.resolve();
+		}
+		var action = self.describeCtlAction(args);
+		self.busyCount++;
+		self.setFeedback('info', '正在' + action + '…', '完成后将自动回读设备状态。');
+		self.refreshActiveView(true);
+		var done = function(level, title, detail) {
+			self.busyCount = Math.max(0, self.busyCount - 1);
+			self.setFeedback(level, title, detail);
+			self.refreshActiveView(true);
+		};
+		var quietToast = !!(verifyOpts && verifyOpts.quietToast);
+		var hasVerify = !!(verifyOpts && verifyOpts.kind);
+		return fs.exec('/usr/sbin/sqm-npu-ctl', self.withSession(args)).then(function(res) {
 			if (res && res.code !== 0)
 				throw new Error((res.stderr || res.stdout || '').trim() || ('exit ' + res.code));
 			return self.fetchPanelData().then(function() {
-				if (!verifyOpts) {
-					if (okMsg) ui.addTimeLimitedNotification(null, E('p', {}, [okMsg]), 3000, 'notice');
+				if (!hasVerify) {
+					if (okMsg && !quietToast) ui.addTimeLimitedNotification(null, E('p', {}, [okMsg]), 3000, 'notice');
+					done('ok', okMsg || (action + '成功'), '');
 					return;
 				}
 				var found = self.verifyCtlOutcome(verifyOpts);
 				if (found) {
-					if (okMsg) ui.addTimeLimitedNotification(null, E('p', {}, [okMsg]), 3000, 'notice');
+					if (okMsg && !quietToast) ui.addTimeLimitedNotification(null, E('p', {}, [okMsg]), 3000, 'notice');
+					done('ok', okMsg || (action + '成功'), '');
 					return;
 				}
 				var why = verifyOpts.notFoundMsg ||
 					_('The command succeeded but the rule is not present in the hardware list, so it did not take effect.');
-				ui.addNotification(null, E('p', {}, [
-					E('strong', {}, [_('Command reported success but the rule did not take effect.')]),
-					E('div', { 'class': 'zsqm-muted', 'style': 'margin-top:4px;' }, [why])
-				]), 'warning');
+				if (!quietToast) {
+					ui.addNotification(null, E('p', {}, [
+						E('strong', {}, [_('Command reported success but the rule did not take effect.')]),
+						E('div', { 'class': 'zsqm-muted', 'style': 'margin-top:4px;' }, [why])
+					]), 'warning');
+				}
+				done('warn', '命令返回成功，但变更未在设备状态中生效', why);
 			});
 		}).catch(function(err) {
-			ui.addNotification(null, E('p', {}, ['执行操作失败：' + (err && err.message ? err.message : String(err))]), 'danger');
+			var msg = (err && err.message ? err.message : String(err));
+			if (!quietToast)
+				ui.addNotification(null, E('p', {}, ['执行操作失败：' + msg]), 'danger');
+			done('danger', action + '失败', msg);
 		});
 	},
 
@@ -4274,7 +4538,9 @@ return view.extend({
 			wantMac = (!fromPoll || !self.lastMacSnap);
 		}
 		var wantFlows = (reqPanel === 'flows');
-		var tasks = [self.execJson(['status'], {})];
+		var wantHistory = (reqPanel === 'audit' && !fromPoll);
+		var wantAlerts = (reqPanel === 'audit' && !fromPoll);
+		var tasks = [self.execJsonStrict(['status'])];
 		if (wantMac)
 			tasks.push(self.execJson(self.buildMacSnapArgs(), self.lastMacSnap || { clients: [], rules: [] }));
 		else
@@ -4285,13 +4551,37 @@ return view.extend({
 		else
 			tasks.push(Promise.resolve(null));
 
+		if (wantHistory)
+			tasks.push(self.execJson(['history'], self.lastHistory || { available: false, entries: [] }));
+		else
+			tasks.push(Promise.resolve(null));
+
+		if (wantAlerts)
+			tasks.push(self.execJson(['alerts'], self.lastAlerts || { available: false, entries: [] }));
+		else
+			tasks.push(Promise.resolve(null));
+
 		return Promise.all(tasks).then(function(res) {
 			if (seq !== self.panelReqSeq)
 				return;
 			if (res[0]) self.lastStatus = res[0];
-			if (wantMac && res[1]) self.lastMacSnap = res[1];
+			if (wantMac && res[1]) {
+				self.lastMacSnap = res[1];
+				self.processOnlineEvents(res[1]);
+			}
 			if (wantFlows && res[2]) self.lastConns = res[2];
+			if (wantHistory && res[3]) self.lastHistory = res[3];
+			if (wantAlerts && res[4]) self.lastAlerts = res[4];
+			self.pollError = '';
+			self.lastRefreshTs = Date.now();
 			self.refreshActiveView(true);
+		}).catch(function(err) {
+			if (seq !== self.panelReqSeq)
+				return;
+			self.pollError = (err && err.message ? err.message : String(err || '未知错误'));
+			self.lastRefreshTs = Date.now();
+			if (self.dashRoot)
+				self.refreshActiveView(true);
 		});
 	},
 
@@ -4308,7 +4598,7 @@ return view.extend({
 		if (typeof document !== 'undefined') {
 			var actions = document.querySelector('.cbi-page-actions');
 			if (actions)
-				actions.style.display = showMap ? '' : 'none';
+				actions.style.display = (showMap && !this.isReadOnly()) ? '' : 'none';
 		}
 	},
 
@@ -4369,13 +4659,18 @@ return view.extend({
 			panelNode = this.renderRulesPanel(this.customTextRef);
 		else if (this.activePanel === 'flows')
 			panelNode = this.renderFlowsPanel();
+		else if (this.activePanel === 'audit')
+			panelNode = this.renderAuditPanel();
+		else if (this.activePanel === 'drill')
+			panelNode = this.renderDrillPanel();
 		else if (this.activePanel === 'config')
 			/* The configuration form is rendered separately (see the
 			 * mapWrap below); the stage only keeps the shared header. */
 			panelNode = E('div', { 'class': 'zsqm-config-hint' }, [
 				E('div', { 'class': 'zsqm-muted' },
 					'配置项分布在下方「核心流控与高级参数配置」表单中，共 4 个分组：基础设置、L4S 与色敏 H-QoS、动态调速 (Autorate)、高级参数。' +
-					'保存后请点击页面顶部的「保存并应用」以下发到 NPU 硬件。')
+					'保存后请点击页面顶部的「保存并应用」以下发到 NPU 硬件。' +
+					'硬件流控桶上限约 2028，建议使用率低于 80%。')
 			]);
 		else
 			panelNode = this.renderOverviewPanel();
@@ -4393,25 +4688,42 @@ return view.extend({
 		this.syncMapVisibility();
 	},
 
+
 	render: function(data) {
 		var self = this;
 		self.lastStatus = data[1] || {};
 		self.lastMacSnap = data[2] || { clients: [], rules: [] };
+		self._devOnlineMap = null;
+		self.processOnlineEvents(self.lastMacSnap);
+		self.lastHistory = data[3] || { available: true, entries: [] };
+		self.lastAlerts = data[4] || { available: true, entries: [], unacked: 0, active: 0 };
 		self.customTextRef = { value: '', dirty: false };
 		self.netAliasMap = {};
+		self.guideDismissed = false;
+		/* Reset per-page feedback and load persisted drill snapshots. */
+		self.lastFeedback = null;
+		self.busyCount = 0;
+		self.lastRefreshTs = (data && data[1] && Object.keys(data[1]).length) ? Date.now() : 0;
+		self.pollError = '';
+		self.drillSnaps = sqmDrill.loadSnaps();
+		self.drillSelected = [];
+		self.drillSelectionInit = false;
+		self.drillForm = { scene: 'baseline', note: '' };
+		self.drillImportError = '';
 		L.resolveDefault(network.getNetworks(), []).then(function(nets) {
 			self.netAliasMap = self.buildNetAliasMap(nets);
 		});
 
 		var styleEl = E('style', {}, STYLESHEET);
-		self.dashRoot = E('div', { 'class': 'zsqm-wrap' });
+		self.dashRoot = E('div', { 'class': 'zsqm-wrap' + (self.isReadOnly() ? ' is-readonly' : '') });
 		self.refreshActiveView();
 
 		poll.add(function() {
 			if (self.pollPaused) return Promise.resolve();
 			if (typeof document !== 'undefined' && document.hidden) return Promise.resolve();
-			/* Never clobber textarea editing on Rules tab, historical date views, or active inputs inside dashboard */
-			if (self.activePanel === 'rules') return Promise.resolve();
+			/* Never clobber textarea editing on Rules tab, drill inputs/comparison
+			 * selection, historical date views, or active inputs inside dashboard */
+			if (self.activePanel === 'rules' || self.activePanel === 'drill') return Promise.resolve();
 			if (self.activePanel === 'behavior' && self.histRangeMode !== 'today') return Promise.resolve();
 			var ae = (typeof document !== 'undefined') ? document.activeElement : null;
 			if (ae && self.dashRoot && typeof self.dashRoot.contains === 'function' &&
@@ -4966,6 +5278,19 @@ return view.extend({
 
 	handleSaveApply: function(ev, mode) {
 		var self = this;
+		if (self.isReadOnly()) {
+			self.setFeedback('warn', '当前账号只有只读权限', '无法保存并应用 SQM 配置。');
+			self.refreshActiveView(true);
+			return Promise.resolve();
+		}
+		self.busyCount++;
+		self.setFeedback('info', '正在保存并应用 NPU 配置…', '校验配置、写入 UCI 并下发到硬件，随后自动回读状态。');
+		self.refreshActiveView(true);
+		var done = function(level, title, detail) {
+			self.busyCount = Math.max(0, self.busyCount - 1);
+			self.setFeedback(level, title, detail);
+			self.refreshActiveView(true);
+		};
 		return this.handleSave(ev).then(function() {
 			self.weightDraft = null;
 			if (uci.get('sqm-npu', 'wan', 'oaf_mode') != null)
@@ -4974,22 +5299,30 @@ return view.extend({
 				uci.unset('sqm-npu', 'wan', 'enable_oaf_sigs');
 			return self.commitSqmUci();
 		}).then(function() {
-			return fs.exec('/usr/sbin/sqm-npu-ctl', ['apply']);
+			return fs.exec('/usr/sbin/sqm-npu-ctl', self.withSession(['apply']));
 		}).then(function(res) {
 			if (res && res.code !== 0) {
+				var msg = (res.stderr || res.stdout || '').trim() || ('code ' + res.code);
 				ui.addNotification(null, E('p', {},
-					['配置已保存，但应用硬件流控策略返回异常：' + ((res.stderr || res.stdout || '').trim() || ('code ' + res.code))]), 'warning');
+					['配置已保存，但应用硬件流控策略返回异常：' + msg]), 'warning');
+				self.busyCount = Math.max(0, self.busyCount - 1);
+				self.setFeedback('warn', '配置已保存，但应用硬件流控策略返回异常', msg);
 			} else {
 				ui.addTimeLimitedNotification(null, E('p', {}, ['已保存并应用 NPU 硬件流控配置。']), 3000, 'notice');
+				self.busyCount = Math.max(0, self.busyCount - 1);
+				self.setFeedback('ok', '已保存并应用 NPU 硬件流控配置', '');
 			}
 			return self.fetchPanelData();
 		}).catch(function(err) {
 			if (err && err.dsBtCancelled) {
 				ui.addNotification(null, E('p', {}, [err.message]), 'warning');
+				done('warn', '未应用：请先选择硬件下行 BT 模式', err.message || '');
 				return;
 			}
+			var msg = (err && err.message ? err.message : String(err));
 			ui.addNotification(null, E('p', {},
-				['保存或应用配置失败：' + (err && err.message ? err.message : String(err))]), 'danger');
+				['保存或应用配置失败：' + msg]), 'danger');
+			done('danger', '保存或应用配置失败', msg);
 		});
 	}
-});
+}));
