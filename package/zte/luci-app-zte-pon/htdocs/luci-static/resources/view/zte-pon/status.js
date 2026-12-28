@@ -463,12 +463,12 @@ return view.extend({
 
 		var cancelBtn = E('button', {
 			'type': 'button',
-			'class': 'btn zpon-btn',
+			'class': 'cbi-button zpon-btn',
 			'click': ui.hideModal
 		}, _('Cancel'));
 		var confirmBtn = E('button', {
 			'type': 'button',
-			'class': 'btn zpon-btn zpon-btn-danger',
+			'class': 'cbi-button zpon-btn cbi-button-remove zpon-btn-danger',
 			'click': function() {
 				cancelBtn.disabled = true;
 				confirmBtn.disabled = true;
@@ -595,29 +595,29 @@ return view.extend({
 							(sni && sni.invalid) ? pillWithTitle(
 								String(drv.mode || '').indexOf('epon') !== -1 ? 'warn' : 'err', _('SN Invalid'), sni.rejected) : ''
 						]),
-						reasons.length ? E('div', { 'class': 'zpon-card-sub', 'style': 'margin-top:6px;color:var(--zpon-warn);' },
+						reasons.length ? E('div', { 'class': 'zpon-card-sub', 'style': 'margin-top:6px;color:var(--warn-color-high);' },
 							reasons.map(function(r) { return E('div', {}, [ r ]); })) : ''
 					])
 				]),
 				E('div', { 'class': 'zpon-actions' }, [
 					E('button', {
 						'type': 'button',
-						'class': 'zpon-btn zpon-btn-primary',
+						'class': 'cbi-button zpon-btn cbi-button-action zpon-btn-primary',
 						'click': function() { self.runAction('apply', _('Apply Settings')); }
 					}, _('Apply')),
 					E('button', {
 						'type': 'button',
-						'class': 'zpon-btn',
+						'class': 'cbi-button zpon-btn',
 						'click': function() { self.runAction('register', _('Re-register ONU')); }
 					}, _('Re-register')),
 					E('button', {
 						'type': 'button',
-						'class': 'zpon-btn',
+						'class': 'cbi-button zpon-btn',
 						'click': function() { self.runAction('calibrate', _('BOSA Calibration')); }
 					}, _('Calibrate BOSA')),
 					E('button', {
 						'type': 'button',
-						'class': 'zpon-btn',
+						'class': 'cbi-button zpon-btn',
 						'click': function() {
 							self.runAction('reinit', _('Re-init PON'),
 								_('Re-initializing the PON MAC & SerDes will temporarily drop the optical link and PPPoE sessions. Continue?'));
@@ -625,7 +625,7 @@ return view.extend({
 					}, _('Re-init')),
 					E('button', {
 						'type': 'button',
-						'class': 'zpon-btn zpon-btn-danger',
+						'class': 'cbi-button zpon-btn cbi-button-remove zpon-btn-danger',
 						'click': function() {
 							self.runAction('stop', _('Stop Laser'),
 								_('This will shut down the PON daemon and disable the TX optical laser until re-applied. Continue?'));
@@ -633,7 +633,7 @@ return view.extend({
 					}, _('Stop Laser')),
 					E('button', {
 						'type': 'button',
-						'class': 'zpon-btn',
+						'class': 'cbi-button zpon-btn',
 						'click': function(ev) {
 							self.autoPoll = !self.autoPoll;
 							ev.currentTarget.textContent = self.autoPoll ? _('Auto: 5s') : _('Auto: Paused');
@@ -641,7 +641,7 @@ return view.extend({
 					}, this.autoPoll ? _('Auto: 5s') : _('Auto: Paused')),
 					E('button', {
 						'type': 'button',
-						'class': 'zpon-btn',
+						'class': 'cbi-button zpon-btn',
 						'click': function() { self.refreshView(); }
 					}, _('Refresh'))
 				])
@@ -771,7 +771,7 @@ return view.extend({
 				_('Single-mode XG-PON BOSA detected: using factory %s for shared 1270 nm / 1577 nm optics (expected; do not replace with another unit\'s epon.bin).').format(calibSrc)));
 		}
 
-		return E('section', { 'class': 'zpon-card' }, cardChildren);
+		return E('section', { 'class': 'cbi-section zpon-card' }, cardChildren);
 	},
 
 	buildTelemetryGrid: function(st) {
@@ -854,7 +854,7 @@ return view.extend({
 			physRows.push(renderKvRow(_('Management VLAN'), formatMgmtVlan(this.wanIfaces)));
 		}
 
-		var physCard = E('section', { 'class': 'zpon-card' }, [
+		var physCard = E('section', { 'class': 'cbi-section zpon-card' }, [
 			E('div', { 'class': 'zpon-card-header' }, [
 				E('h3', { 'class': 'zpon-card-title' }, _('Physical Layer & Security'))
 			]),
@@ -914,7 +914,7 @@ return view.extend({
 			];
 		}
 
-		var protoCard = E('section', { 'class': 'zpon-card' }, [
+		var protoCard = E('section', { 'class': 'cbi-section zpon-card' }, [
 			E('div', { 'class': 'zpon-card-header' }, [
 				E('h3', { 'class': 'zpon-card-title' }, _('Protocol & Reliability Counters'))
 			]),
@@ -935,7 +935,7 @@ return view.extend({
 			var actions = [];
 			if (!wanFwIssue.noWanZone) {
 				actions.push(E('button', {
-					'class': 'zpon-btn zpon-btn-xs zpon-btn-primary',
+					'class': 'cbi-button zpon-btn zpon-btn-xs cbi-button-action zpon-btn-primary',
 					'type': 'button',
 					'click': function() {
 						var target = resolveWanTargetForModal(wanFwIssue.device, baseDev, flows);
@@ -944,7 +944,7 @@ return view.extend({
 				}, _('Fix via Quick Bind WAN')));
 			}
 			actions.push(E('a', {
-				'class': 'zpon-btn zpon-btn-xs',
+				'class': 'cbi-button zpon-btn zpon-btn-xs',
 				'href': L.url('admin/network/firewall')
 			}, _('Open Firewall Settings')));
 
@@ -969,11 +969,11 @@ return view.extend({
 					}).join(', '))),
 				E('div', { 'class': 'zpon-banner-actions' }, [
 					E('a', {
-						'class': 'zpon-btn zpon-btn-xs',
+						'class': 'cbi-button zpon-btn zpon-btn-xs',
 						'href': L.url('admin/network/firewall')
 					}, _('Open Firewall Settings')),
 					E('a', {
-						'class': 'zpon-btn zpon-btn-xs',
+						'class': 'cbi-button zpon-btn zpon-btn-xs',
 						'href': L.url('admin/network/network')
 					}, _('Open Network Interfaces'))
 				])
@@ -1104,7 +1104,7 @@ return view.extend({
 			])
 		]) : E('div', { 'class': 'zpon-empty' }, _('No active PON network interfaces detected.'));
 
-		return E('section', { 'class': 'zpon-card' }, [
+		return E('section', { 'class': 'cbi-section zpon-card' }, [
 			E('div', { 'class': 'zpon-card-header' }, [
 				E('div', {}, [
 					E('h3', { 'class': 'zpon-card-title' }, _('PON Network Interfaces & VLAN Offload')),
@@ -1255,14 +1255,14 @@ return view.extend({
 
 					var occNode = occ.length
 						? E('div', { 'class': 'zpon-occ-badges' }, occ.map(function(o) { return api.pill(o.tone, o.text); }))
-						: E('span', { 'style': 'color:var(--zpon-text-muted);font-size:11.5px;' }, _('Unbound'));
+						: E('span', { 'style': 'color:var(--text-color-medium);font-size:11.5px;' }, _('Unbound'));
 
 					var btns = [];
 					if (!isMc) {
 						var wanBound = !!(ctx.wan && ctx.wan.exists && ctx.wan.auto && ctx.wan.device === spec.dev);
 						btns.push(E('button', {
 							'type': 'button',
-							'class': 'zpon-btn zpon-btn-xs ' + (wanBound ? 'zpon-btn-soft-ok' : 'zpon-btn-primary'),
+							'class': 'cbi-button zpon-btn zpon-btn-xs ' + (wanBound ? 'cbi-button-positive zpon-btn-soft-ok' : 'cbi-button-action zpon-btn-primary'),
 							'disabled': dsaBlocked ? 'disabled' : null,
 							'title': dsaBlocked
 								? _('VLAN %d conflicts with reserved internal switch S-VLANs (%s).').format(spec.vid, (ctx.dsa_reserved_vids || []).join(', '))
@@ -1273,14 +1273,14 @@ return view.extend({
 						if (!iptvInstalled) {
 							btns.push(E('button', {
 								'type': 'button',
-								'class': 'zpon-btn zpon-btn-xs',
+								'class': 'cbi-button zpon-btn zpon-btn-xs',
 								'disabled': 'disabled',
 								'title': _('Package luci-app-zte-iptv is not installed.')
 							}, _('Bind IPTV')));
 						} else if (spec.barePon || dsaBlocked) {
 							btns.push(E('button', {
 								'type': 'button',
-								'class': 'zpon-btn zpon-btn-xs',
+								'class': 'cbi-button zpon-btn zpon-btn-xs',
 								'disabled': 'disabled',
 								'title': spec.barePon
 									? _('IPTV binding requires a tagged 802.1Q VLAN ID (1–4094); untagged bare PON cannot be used as an IPTV VLAN.')
@@ -1290,7 +1290,7 @@ return view.extend({
 							var isIptvUc = matchPonIptvVid(spec.vid, 'unicast', false, baseDev, ctx);
 							btns.push(E('button', {
 								'type': 'button',
-								'class': 'zpon-btn zpon-btn-xs ' + (isIptvUc ? 'zpon-btn-soft-blue' : ''),
+								'class': 'cbi-button zpon-btn zpon-btn-xs ' + (isIptvUc ? 'cbi-button-action zpon-btn-soft-blue' : ''),
 								'click': function() { self.openIptvBindModal(f, spec, 'unicast', flows); }
 							}, isIptvUc ? _('IPTV Service ✓') : _('Bind IPTV')));
 						}
@@ -1298,7 +1298,7 @@ return view.extend({
 						if (spec.barePon || dsaBlocked) {
 							btns.push(E('button', {
 								'type': 'button',
-								'class': 'zpon-btn zpon-btn-xs',
+								'class': 'cbi-button zpon-btn zpon-btn-xs',
 								'disabled': 'disabled',
 								'title': spec.barePon
 									? _('D-13 optical L2 bridge requires a numerical VLAN ID (1–4094) to build %s.<VID>.').format(baseDev)
@@ -1308,7 +1308,7 @@ return view.extend({
 							var inBr = findManagedBridgesForVid(spec.vid, false, ctx).length > 0;
 							btns.push(E('button', {
 								'type': 'button',
-								'class': 'zpon-btn zpon-btn-xs ' + (inBr ? 'zpon-btn-soft-ok' : ''),
+								'class': 'cbi-button zpon-btn zpon-btn-xs ' + (inBr ? 'cbi-button-positive zpon-btn-soft-ok' : ''),
 								'click': function() { self.openBridgeBindModal(f, spec, flows); }
 							}, inBr ? _('Configure Bridge') : _('Bridge to LAN')));
 						}
@@ -1316,14 +1316,14 @@ return view.extend({
 						if (!iptvInstalled) {
 							btns.push(E('button', {
 								'type': 'button',
-								'class': 'zpon-btn zpon-btn-xs',
+								'class': 'cbi-button zpon-btn zpon-btn-xs',
 								'disabled': 'disabled',
 								'title': _('Package luci-app-zte-iptv is not installed.')
 							}, _('Bind IPTV Multicast')));
 						} else if (spec.vid === null || dsaBlocked) {
 							btns.push(E('button', {
 								'type': 'button',
-								'class': 'zpon-btn zpon-btn-xs',
+								'class': 'cbi-button zpon-btn zpon-btn-xs',
 								'disabled': 'disabled',
 								'title': spec.vid === null
 									? _('Multicast flow has no valid numerical ANI/UNI VLAN ID (1–4094).')
@@ -1333,7 +1333,7 @@ return view.extend({
 							var isIptvMc = matchPonIptvVid(spec.vid, 'multicast', true, baseDev, ctx);
 							btns.push(E('button', {
 								'type': 'button',
-								'class': 'zpon-btn zpon-btn-xs zpon-btn-soft-purple',
+								'class': 'cbi-button zpon-btn zpon-btn-xs cbi-button-action zpon-btn-soft-purple',
 								'click': function() { self.openIptvBindModal(f, spec, 'multicast', flows); }
 							}, isIptvMc ? _('Multicast VLAN %d ✓').format(spec.vid) : _('Bind IPTV Multicast')));
 						}
@@ -1365,7 +1365,7 @@ return view.extend({
 
 		var diagBanners = this.buildFirewallDiagBanners(st, flows);
 
-		return E('section', { 'class': 'zpon-card' }, [
+		return E('section', { 'class': 'cbi-section zpon-card' }, [
 			E('div', { 'class': 'zpon-card-header' }, [
 				E('div', {}, [
 					E('h3', { 'class': 'zpon-card-title' }, _('Provisioned XGEM / T-CONT / VLAN Flows')),
@@ -1477,9 +1477,9 @@ return view.extend({
 					var canUnbind = !!(m ? isValidVidNum(m.vid) : isValidVidNum(fallbackVid));
 					var actBtn = canUnbind ? E('button', {
 						'type': 'button',
-						'class': 'zpon-btn zpon-btn-xs zpon-btn-danger',
+						'class': 'cbi-button zpon-btn zpon-btn-xs cbi-button-remove zpon-btn-danger',
 						'click': function() { self.openUnbindBridgeModal(m || { bridge: brName, vid: fallbackVid }); }
-					}, _('Unbind & Restore')) : E('span', { 'style': 'color:var(--zpon-text-muted);font-size:11.5px;' }, _('External'));
+					}, _('Unbind & Restore')) : E('span', { 'style': 'color:var(--text-color-medium);font-size:11.5px;' }, _('External'));
 
 					return E('tr', {}, [
 						E('td', { 'class': 'zpon-mono' }, E('strong', {}, brName)),
@@ -1495,7 +1495,7 @@ return view.extend({
 			])
 		]) : E('div', { 'class': 'zpon-empty' }, _('No pure-L2 optical bridge active.'));
 
-		return E('section', { 'class': 'zpon-card' }, [
+		return E('section', { 'class': 'cbi-section zpon-card' }, [
 			E('div', { 'class': 'zpon-card-header' }, [
 				E('div', {}, [
 					E('h3', { 'class': 'zpon-card-title' }, _('Optical L2 Bridge Hardware Offload (D-13)')),
@@ -1591,7 +1591,7 @@ return view.extend({
 		var cliBox = E('pre', { 'class': 'zpon-cli-preview' });
 		var detachChk = null;
 		var userInp = E('input', {
-			'class': 'zpon-form-input',
+			'class': 'cbi-input-text zpon-form-input',
 			'type': 'text',
 			'placeholder': _('e.g. 0755xxxxxxxx@163.gd'),
 			'value': draft.username,
@@ -1603,7 +1603,7 @@ return view.extend({
 			}
 		});
 		var passInp = E('input', {
-			'class': 'zpon-form-input',
+			'class': 'cbi-input-text zpon-form-input',
 			'type': 'password',
 			'placeholder': wan.has_password
 				? _('Leave blank to keep existing password')
@@ -1634,7 +1634,7 @@ return view.extend({
 		]);
 
 		var protoSel = E('select', {
-			'class': 'zpon-form-select',
+			'class': 'cbi-input-select zpon-form-select',
 			'change': function(ev) {
 				if (submitting)
 					return;
@@ -1649,7 +1649,7 @@ return view.extend({
 		]);
 
 		var pppoeIpv6Sel = E('select', {
-			'class': 'zpon-form-select',
+			'class': 'cbi-input-select zpon-form-select',
 			'change': function(ev) {
 				if (submitting)
 					return;
@@ -1683,7 +1683,7 @@ return view.extend({
 
 		var cancelBtn = E('button', {
 			'type': 'button',
-			'class': 'btn zpon-btn',
+			'class': 'cbi-button zpon-btn',
 			'click': function() {
 				if (submitting)
 					return;
@@ -1693,7 +1693,7 @@ return view.extend({
 
 		var submitBtn = E('button', {
 			'type': 'button',
-			'class': 'btn zpon-btn zpon-btn-primary',
+			'class': 'cbi-button zpon-btn cbi-button-action zpon-btn-primary',
 			'disabled': (dsaBlocked || hasCustomL3Conflict) ? 'disabled' : null,
 			'click': function() {
 				if (submitting || self.busy || hasCustomL3Conflict)
@@ -1788,7 +1788,7 @@ return view.extend({
 				spec.dev, formatCustomL3List(customL3Conflicts))),
 			E('div', { 'class': 'zpon-banner-actions' }, [
 				E('a', {
-					'class': 'zpon-btn zpon-btn-xs',
+					'class': 'cbi-button zpon-btn zpon-btn-xs',
 					'href': L.url('admin/network/network')
 				}, _('Open Network Interfaces'))
 			])
@@ -1862,7 +1862,7 @@ return view.extend({
 					E('div', { 'class': 'zpon-form-row' }, [
 						E('label', { 'class': 'zpon-form-label' }, _('Target PON Device')),
 						E('div', { 'class': 'zpon-form-field' }, [
-							E('input', { 'class': 'zpon-form-input', 'type': 'text', 'readonly': 'readonly', 'value': spec.dev })
+							E('input', { 'class': 'cbi-input-text zpon-form-input', 'type': 'text', 'readonly': 'readonly', 'value': spec.dev })
 						])
 					]),
 					E('div', { 'class': 'zpon-form-row' }, [
@@ -1924,14 +1924,14 @@ return view.extend({
 		var customL3Banner = E('div', { 'class': 'zpon-modal-banner is-warn', 'style': 'display:none;' });
 		var errBox = E('div', { 'class': 'zpon-modal-banner is-err', 'style': 'display:none;' });
 		var cliBox = E('pre', { 'class': 'zpon-cli-preview' });
-		var targetInp = E('input', { 'class': 'zpon-form-input', 'type': 'text', 'readonly': 'readonly' });
+		var targetInp = E('input', { 'class': 'cbi-input-text zpon-form-input', 'type': 'text', 'readonly': 'readonly' });
 		var mcastInp = null;
 		var useDetectedBtn = null;
 		var clearMcastBtn = null;
 
 		if (role === 'unicast') {
 			mcastInp = E('input', {
-				'class': 'zpon-form-input',
+				'class': 'cbi-input-text zpon-form-input',
 				'type': 'number',
 				'min': '1',
 				'max': '4094',
@@ -1947,7 +1947,7 @@ return view.extend({
 			});
 			if (detectedMcVid !== null) {
 				useDetectedBtn = E('button', {
-					'class': 'zpon-btn zpon-btn-xs',
+					'class': 'cbi-button zpon-btn zpon-btn-xs',
 					'type': 'button',
 					'click': function() {
 						if (submitting)
@@ -1959,7 +1959,7 @@ return view.extend({
 				}, _('Use OLT Multicast (%d)').format(detectedMcVid));
 			}
 			clearMcastBtn = E('button', {
-				'class': 'zpon-btn zpon-btn-xs',
+				'class': 'cbi-button zpon-btn zpon-btn-xs',
 				'type': 'button',
 				'click': function() {
 					if (submitting)
@@ -2029,7 +2029,7 @@ return view.extend({
 
 		var cancelBtn = E('button', {
 			'type': 'button',
-			'class': 'btn zpon-btn',
+			'class': 'cbi-button zpon-btn',
 			'click': function() {
 				if (submitting)
 					return;
@@ -2055,7 +2055,7 @@ return view.extend({
 
 		var submitBtn = E('button', {
 			'type': 'button',
-			'class': 'btn zpon-btn zpon-btn-primary',
+			'class': 'cbi-button zpon-btn cbi-button-action zpon-btn-primary',
 			'click': function() {
 				if (submitting || self.busy)
 					return;
@@ -2119,10 +2119,10 @@ return view.extend({
 					dom.content(footContainer, [
 						E('span', { 'class': 'zpon-form-help' }, L.url('admin/network/zte-iptv')),
 						E('div', { 'class': 'zpon-modal-foot-right button-row right' }, [
-							E('button', { 'type': 'button', 'class': 'btn zpon-btn', 'click': ui.hideModal }, _('Stay on Current Page')),
+							E('button', { 'type': 'button', 'class': 'cbi-button zpon-btn', 'click': ui.hideModal }, _('Stay on Current Page')),
 							E('button', {
 								'type': 'button',
-								'class': 'btn zpon-btn zpon-btn-primary',
+								'class': 'cbi-button zpon-btn cbi-button-action zpon-btn-primary',
 								'click': function() {
 									ui.hideModal();
 									window.location.href = L.url('admin/network/zte-iptv');
@@ -2164,7 +2164,7 @@ return view.extend({
 						: _('Subinterface(s) %s are currently occupied by custom L3 interface(s). Pre-filling UCI parameters will not drop traffic now, but resolve conflicts in Network → Interfaces before enabling IPTV.').format(c3Summary)),
 					E('div', { 'class': 'zpon-banner-actions' }, [
 						E('a', {
-							'class': 'zpon-btn zpon-btn-xs',
+							'class': 'cbi-button zpon-btn zpon-btn-xs',
 							'href': L.url('admin/network/network')
 						}, _('Open Network Interfaces'))
 					])
@@ -2421,7 +2421,7 @@ return view.extend({
 		var mcastWarnNode = null;
 
 		var lanVidInp = E('input', {
-			'class': 'zpon-form-input',
+			'class': 'cbi-input-text zpon-form-input',
 			'type': 'number',
 			'min': '1',
 			'max': '4094',
@@ -2458,7 +2458,7 @@ return view.extend({
 						}
 					});
 					var evInp = E('input', {
-						'class': 'zpon-form-input',
+						'class': 'cbi-input-text zpon-form-input',
 						'type': 'number',
 						'min': '1',
 						'max': '4094',
@@ -2477,7 +2477,7 @@ return view.extend({
 							chk,
 							E('span', { 'class': 'zpon-mono' }, item.dev + ' (GEM ' + item.gemId + ')')
 						]),
-						E('span', { 'style': 'color:var(--zpon-text-muted);' }, _('→ LAN VID:')),
+						E('span', { 'style': 'color:var(--text-color-medium);' }, _('→ LAN VID:')),
 						evInp
 					]);
 				})),
@@ -2487,7 +2487,7 @@ return view.extend({
 		]) : '';
 
 		var modeSel = E('select', {
-			'class': 'zpon-form-select',
+			'class': 'cbi-input-select zpon-form-select',
 			'change': function(ev) {
 				if (submitting)
 					return;
@@ -2514,10 +2514,10 @@ return view.extend({
 				}
 			});
 			mcastLabelSpan = E('span', {});
-			mcastWarnNode = E('div', { 'class': 'zpon-form-help', 'style': 'color:var(--zpon-warn);display:none;' });
+			mcastWarnNode = E('div', { 'class': 'zpon-form-help', 'style': 'color:var(--warn-color-high);display:none;' });
 			if (mcCandidates.length > 1) {
 				mcastSel = E('select', {
-					'class': 'zpon-form-select',
+					'class': 'cbi-input-select zpon-form-select',
 					'style': 'max-width:180px;margin-top:4px;',
 					'change': function(ev) {
 						if (submitting)
@@ -2544,7 +2544,7 @@ return view.extend({
 
 		var cancelBtn = E('button', {
 			'type': 'button',
-			'class': 'btn zpon-btn',
+			'class': 'cbi-button zpon-btn',
 			'click': function() {
 				if (submitting)
 					return;
@@ -2554,7 +2554,7 @@ return view.extend({
 
 		var submitBtn = E('button', {
 			'type': 'button',
-			'class': 'btn zpon-btn zpon-btn-primary',
+			'class': 'cbi-button zpon-btn cbi-button-action zpon-btn-primary',
 			'click': function() {
 				if (submitting || self.busy)
 					return;
@@ -2846,7 +2846,7 @@ return view.extend({
 					E('div', { 'class': 'zpon-port-chip-top' }, [
 						E('span', {}, p.name),
 						E('span', {
-							'style': 'font-size:10.5px;color:' + (p.carrier ? 'var(--zpon-ok)' : 'var(--zpon-text-muted)') + ';'
+							'style': 'font-size:10.5px;color:' + (p.carrier ? 'var(--success-color-high)' : 'var(--text-color-medium)') + ';'
 						}, speedLabel)
 					]),
 					E('div', { 'class': 'zpon-port-chip-role' }, roleDesc)
@@ -2942,7 +2942,7 @@ return view.extend({
 					E('span', {}, _('Cannot bridge PON subinterface(s) currently occupied by custom L3 interface(s): %s. Remove or reassign them in Network → Interfaces first.').format(c3Summary)),
 					E('div', { 'class': 'zpon-banner-actions' }, [
 						E('a', {
-							'class': 'zpon-btn zpon-btn-xs',
+							'class': 'cbi-button zpon-btn zpon-btn-xs',
 							'href': L.url('admin/network/network')
 						}, _('Open Network Interfaces'))
 					])
@@ -3067,7 +3067,7 @@ return view.extend({
 
 		var cancelBtn = E('button', {
 			'type': 'button',
-			'class': 'btn zpon-btn',
+			'class': 'cbi-button zpon-btn',
 			'click': function() {
 				if (submitting)
 					return;
@@ -3077,7 +3077,7 @@ return view.extend({
 
 		var confirmBtn = E('button', {
 			'type': 'button',
-			'class': 'btn zpon-btn zpon-btn-danger',
+			'class': 'cbi-button zpon-btn cbi-button-remove zpon-btn-danger',
 			'disabled': validVid ? null : 'disabled',
 			'click': function() {
 				if (submitting || self.busy || !validVid)

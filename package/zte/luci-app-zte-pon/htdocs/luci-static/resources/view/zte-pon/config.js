@@ -280,7 +280,7 @@ return view.extend({
 		var netdevs = (data && data.netdevs) || {};
 		var ponName = (netdevs.pon && netdevs.pon.name) || 'pon';
 
-		return E('section', { 'class': 'zpon-card' }, [
+		return E('section', { 'class': 'cbi-section zpon-card' }, [
 			this.loadError ? E('div', { 'class': 'zpon-pill zpon-pill-err', 'style': 'margin-bottom:10px;' },
 				_('Error: %s').format(this.loadError)) : '',
 			E('div', { 'class': 'zpon-card-header' }, [
@@ -291,7 +291,7 @@ return view.extend({
 				E('div', { 'class': 'zpon-actions' }, [
 					E('button', {
 						'type': 'button',
-						'class': 'zpon-btn',
+						'class': 'cbi-button zpon-btn',
 						'click': function(ev) {
 							var btn = ev.currentTarget;
 							btn.disabled = true;
@@ -306,7 +306,7 @@ return view.extend({
 					}, _('Fill Empty Fields from Factory')),
 					E('button', {
 						'type': 'button',
-						'class': 'zpon-btn zpon-btn-primary',
+						'class': 'cbi-button zpon-btn cbi-button-action zpon-btn-primary',
 						'click': function(ev) {
 							var btn = ev.currentTarget;
 							btn.disabled = true;
@@ -722,7 +722,7 @@ return view.extend({
 		return m.render().then(function(mapNode) {
 			return E('div', { 'class': 'zpon-root' }, [
 				self.buildFactoryStrip(self.statusData),
-				E('div', { 'class': 'zpon-card' }, [
+				E('div', { 'class': 'cbi-section zpon-card' }, [
 					self.modeWarnBanner || '',
 					mapNode
 				])

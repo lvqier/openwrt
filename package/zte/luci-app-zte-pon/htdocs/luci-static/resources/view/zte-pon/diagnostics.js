@@ -330,7 +330,7 @@ return view.extend({
 		/* 0. ONUs sharing this PON port */
 		var peersBadge = api.pill('info', this.peersBadgeText());
 		this.peersWrap = E('div', {}, [this.renderPeers()]);
-		var peersCard = E('section', { 'class': 'zpon-card' }, [
+		var peersCard = E('section', { 'class': 'cbi-section zpon-card' }, [
 			E('div', { 'class': 'zpon-card-header' }, [
 				E('div', {}, [
 					E('h3', { 'class': 'zpon-card-title' }, _('ONUs on This PON Port')),
@@ -340,7 +340,7 @@ return view.extend({
 					peersBadge,
 					E('button', {
 						'type': 'button',
-						'class': 'zpon-btn zpon-btn-primary',
+						'class': 'cbi-button zpon-btn cbi-button-action zpon-btn-primary',
 						'click': function(ev) {
 							var b = ev.currentTarget;
 							b.disabled = true;
@@ -349,7 +349,7 @@ return view.extend({
 					}, _('Refresh')),
 					E('button', {
 						'type': 'button',
-						'class': 'zpon-btn zpon-btn-danger',
+						'class': 'cbi-button zpon-btn cbi-button-remove zpon-btn-danger',
 						'click': function(ev) {
 							var b = ev.currentTarget;
 							if (!confirm(_('Forget all recorded ONUs? This cannot be undone.')))
@@ -373,7 +373,7 @@ return view.extend({
 		this.omciWrap = E('div', {}, [this.renderOmciTable()]);
 
 		var dirSelect = E('select', {
-			'class': 'zpon-select',
+			'class': 'cbi-input-select zpon-select',
 			'change': function(ev) {
 				self.omciDirFilter = ev.target.value;
 				self.omciWrap.innerHTML = '';
@@ -386,7 +386,7 @@ return view.extend({
 		]);
 
 		var searchInput = E('input', {
-			'class': 'zpon-input',
+			'class': 'cbi-input-text zpon-input',
 			'type': 'search',
 			'placeholder': _('Filter ME / Action / TCI / Hex...'),
 			'input': function(ev) {
@@ -396,7 +396,7 @@ return view.extend({
 			}
 		});
 
-		var omciCard = E('section', { 'class': 'zpon-card' }, [
+		var omciCard = E('section', { 'class': 'cbi-section zpon-card' }, [
 			this.loadError ? E('div', { 'class': 'zpon-pill zpon-pill-err', 'style': 'margin-bottom:10px;' },
 				_('Error: %s').format(this.loadError)) : '',
 			E('div', { 'class': 'zpon-card-header' }, [
@@ -410,7 +410,7 @@ return view.extend({
 					searchInput,
 					E('button', {
 						'type': 'button',
-						'class': 'zpon-btn zpon-btn-primary',
+						'class': 'cbi-button zpon-btn cbi-button-action zpon-btn-primary',
 						'click': function(ev) {
 							var b = ev.currentTarget;
 							b.disabled = true;
@@ -424,7 +424,7 @@ return view.extend({
 
 		/* 2. Daemon Events */
 		this.eventsWrap = E('div', {}, [this.renderEventsTable()]);
-		var eventsCard = E('section', { 'class': 'zpon-card' }, [
+		var eventsCard = E('section', { 'class': 'cbi-section zpon-card' }, [
 			E('div', { 'class': 'zpon-card-header' }, [
 				E('div', {}, [
 					E('h3', { 'class': 'zpon-card-title' }, _('Control Plane Events (zte-pond)')),
@@ -432,7 +432,7 @@ return view.extend({
 				]),
 				E('button', {
 					'type': 'button',
-					'class': 'zpon-btn',
+					'class': 'cbi-button zpon-btn',
 					'click': function(ev) {
 						var b = ev.currentTarget;
 						b.disabled = true;
@@ -452,7 +452,7 @@ return view.extend({
 		]);
 
 		/* 3. Factory Parameters & MTD Backup */
-		var backupCard = E('section', { 'class': 'zpon-card' }, [
+		var backupCard = E('section', { 'class': 'cbi-section zpon-card' }, [
 			E('div', { 'class': 'zpon-card-header' }, [
 				E('div', {}, [
 					E('h3', { 'class': 'zpon-card-title' }, _('Factory Identity (TAGH0201) & Backup Center')),
@@ -477,7 +477,7 @@ return view.extend({
 					]),
 					E('button', {
 						'type': 'button',
-						'class': 'zpon-btn',
+						'class': 'cbi-button zpon-btn',
 						'click': function(ev) {
 							self.runBackupDownload(ev.currentTarget, 'backup-param', 'zte-pon-mtd-param.bin', _('Factory parameter backup'));
 						}
@@ -490,7 +490,7 @@ return view.extend({
 					]),
 					E('button', {
 						'type': 'button',
-						'class': 'zpon-btn',
+						'class': 'cbi-button zpon-btn',
 						'click': function(ev) {
 							self.runBackupDownload(ev.currentTarget, 'backup-calib', 'zte-pon-mtd-calib.bin', _('BOSA calibration backup'));
 						}
@@ -503,7 +503,7 @@ return view.extend({
 					]),
 					E('button', {
 						'type': 'button',
-						'class': 'zpon-btn zpon-btn-primary',
+						'class': 'cbi-button zpon-btn cbi-button-action zpon-btn-primary',
 						'click': function(ev) {
 							self.runBackupDownload(ev.currentTarget, 'collect-debug', 'zte-pon-debug.tar.gz', _('Diagnostic bundle'));
 						}
@@ -516,7 +516,7 @@ return view.extend({
 		this.regsPre = E('pre', { 'class': 'zpon-terminal' },
 			_('Click "Load Registers" to inspect live PON status summary and hardware registers.'));
 
-		var regsCard = E('section', { 'class': 'zpon-card' }, [
+		var regsCard = E('section', { 'class': 'cbi-section zpon-card' }, [
 			E('div', { 'class': 'zpon-card-header' }, [
 				E('div', {}, [
 					E('h3', { 'class': 'zpon-card-title' }, _('Hardware Register Inspector')),
@@ -525,7 +525,7 @@ return view.extend({
 				E('div', { 'class': 'zpon-toolbar' }, [
 					E('button', {
 						'type': 'button',
-						'class': 'zpon-btn zpon-btn-primary',
+						'class': 'cbi-button zpon-btn cbi-button-action zpon-btn-primary',
 						'click': function(ev) {
 							var b = ev.currentTarget;
 							b.disabled = true;
@@ -542,7 +542,7 @@ return view.extend({
 					}, _('Load Registers')),
 					E('button', {
 						'type': 'button',
-						'class': 'zpon-btn',
+						'class': 'cbi-button zpon-btn',
 						'click': function() {
 							if (!self.regsText)
 								return;

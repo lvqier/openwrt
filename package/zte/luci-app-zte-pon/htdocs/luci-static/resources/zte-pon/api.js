@@ -4,8 +4,8 @@
 'require rpc';
 'require ui';
 
-var CSS_ID = 'zpon-stylesheet-v3-r12';
-var CSS_HREF = L.resource('zte-pon/zte-pon.css') + '?v=3.0.0-12';
+var CSS_ID = 'zpon-stylesheet-v3-r13';
+var CSS_HREF = L.resource('zte-pon/zte-pon.css') + '?v=3.0.0-13';
 
 var MGR_RPC_METHODS = {
 	'status-json': 'status_json',
