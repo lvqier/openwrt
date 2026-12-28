@@ -1,0 +1,13 @@
+diff --git a/net/netfilter/nf_flow_table_offload.c b/net/netfilter/nf_flow_table_offload.c
+index 6bc8c8004b3291ed4da83a0f9511f3cb779982d6..b597663a75660729a72218c669858573feb73ba5 100644
+--- a/net/netfilter/nf_flow_table_offload.c
++++ b/net/netfilter/nf_flow_table_offload.c
+@@ -2242,7 +2242,7 @@ int nf_flow_table_offload_init(void)
+ 
+ 	for (i = 0; i < NF_FLOW_OFFLOAD_SHARDS; i++) {
+ 		nf_flow_offload_shard_wq[i] =
+-			alloc_ordered_workqueue("nf_ft_hw_%u", WQ_SYSFS, i);
++			alloc_ordered_workqueue("nf_ft_hw_%u", 0, i);
+ 		if (!nf_flow_offload_shard_wq[i])
+ 			goto err_shard_wq;
+ 	}
