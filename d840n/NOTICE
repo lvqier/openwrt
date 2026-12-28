@@ -1,0 +1,42 @@
+SK-D840N OpenWrt 6.18 BSP — NOTICE
+==================================
+
+This branch contains a community OpenWrt main port for the Skyworth SK-D840N
+(ZTE ZX279133). Attribution for the original upstream source, the OpenWrt 6.18
+port and model collaboration is recorded in AUTHORS.md and the commit trailers.
+The git author is Qier LU; the only Co-authored-by trailer names deepseek-flash.
+
+Original implementation / upstream source (not commit co-authors)
+------------------------------------------------------------------
+The ZTE ZX279133 target and companion packages originate from the ZWRT Project,
+https://github.com/fxfall/ZWRT. The upstream source revisions referenced by this
+port are:
+
+- Source-Commit: b3bbdd69ff3f9d1de95e8ab4d20d217a054fbe67 (reviewed full BSP snapshot)
+- Source-Commit: d8a351989e376e74d902a79430b51c3d828ba9c9 (port/package snapshot)
+
+ZWRT Project is the original implementation and upstream source. ZWRT Project
+and the authors of those upstream commits did not directly participate in this
+branch and are not co-authors of its commits. Original copyright and per-file
+license notices are retained in the source files. This branch's modifications
+are intended to remain under the licenses of the files they modify or add.
+
+Upstream and third-party code
+-----------------------------
+This branch is based on OpenWrt main commit
+6940081090f51d46b54afe50891fa724056656e4. OpenWrt and other third-party source
+files remain subject to their own upstream copyrights and licenses. Optional
+feed sources are not copied into this branch; FEEDS.lock.tsv records their fixed
+revisions and the files needed for the build.
+
+Not included
+------------
+No firmware images, build artifacts, vendor-private microcode, signing keys,
+device credentials, calibration data or captured calibration images are included
+in this branch. In particular, package/firmware/zte/flies/zx279133-npu.bin is
+not provided and must be supplied separately under an appropriate license.
+
+No warranty
+------------
+This is a community port, provided without warranty. The repository does not
+authorize flashing a device or reading private backups or calibration data.
