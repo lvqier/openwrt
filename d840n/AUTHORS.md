@@ -1,6 +1,7 @@
 # Authors and provenance
 
-This branch is a community port of the ZTE ZX279133/SK-D840N BSP to OpenWrt main.
+This branch is a community port of the ZTE ZX279133/SK-D840N BSP to OpenWrt main
+at commit `00b7606518cb73f4d8a68eec047efce71434f0d8` (Linux 6.18.68).
 
 ## OpenWrt 6.18 port
 
@@ -19,6 +20,13 @@ This branch is a community port of the ZTE ZX279133/SK-D840N BSP to OpenWrt main
   ZWRT full BSP snapshot.
 - Source-Commit: `d8a351989e376e74d902a79430b51c3d828ba9c9` — original ZWRT
   port/package snapshot.
+- Source-Commit: `770b9f0ccf82e83901a3110f8c9611e4d631b44c` — ZWRT `next`
+  (2026-12-28), D840N-relevant rebase source.
+
+The ZWRT source lineage is `d8a3519` (port snapshot) → `b3bbdd6` (reviewed full
+BSP snapshot) → `770b9f0` (`next`). The round-78 rebase carries forward the
+D840N-relevant subset of `770b9f0`: refreshed 7.3 patch sources and selected
+target/package files, not unrelated boards, Wi-Fi, zmesh or IPTV content.
 
 ZWRT Project is credited as the original implementation and upstream source of
 the port. ZWRT Project and the authors of those upstream commits did not directly

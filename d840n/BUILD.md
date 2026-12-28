@@ -4,15 +4,15 @@
 本文用 `$SRC` 指本 fork checkout 的**仓库根**（包含 `d840n/`、`target/` 和
 `package/`），`$OPENWRT` 指另取的一份干净官方 OpenWrt main 源树；两者都应是
 普通目录。最终验证基线的 Git commit 是
-`6940081090f51d46b54afe50891fa724056656e4`，目标内核为 Linux 6.18.68。不要改
+`00b7606518cb73f4d8a68eec047efce71434f0d8`，目标内核仍为 Linux 6.18.68。不要改
 官方 `include/` 来绕过 gzip 适配；overlay 已在指定目标文件里完成六处适配。
 
 ## 1. 取得基线和准备输入
 
 ```sh
 git clone https://git.openwrt.org/openwrt/openwrt.git "$OPENWRT"
-git -C "$OPENWRT" checkout --detach 6940081090f51d46b54afe50891fa724056656e4
-test "$(git -C "$OPENWRT" rev-parse HEAD)" = 6940081090f51d46b54afe50891fa724056656e4
+git -C "$OPENWRT" checkout --detach 00b7606518cb73f4d8a68eec047efce71434f0d8
+test "$(git -C "$OPENWRT" rev-parse HEAD)" = 00b7606518cb73f4d8a68eec047efce71434f0d8
 ```
 
 按构建机的 OpenWrt 常规方式准备宿主依赖、构建用户和足够磁盘空间。还需要将
@@ -35,12 +35,16 @@ cp -a "$SRC/package/zte/." "$OPENWRT/package/zte/"
 cp -a "$SRC/package/emortal/." "$OPENWRT/package/emortal/"
 ```
 
-overlay 保留 `patches-7.3/` 的历史源码，仅配置
+overlay 保留 98 份 `patches-7.3/` 快照，其中 14 份已按 ZWRT `next`
+`770b9f0ccf82e83901a3110f8c9611e4d631b44c` 的 D840N-relevant rebase 更新；仅配置
 `patches-6.18/{1000,1001,1002}-*.patch` 为活动队列。`config-6.18` 是原
 `config-7.3` 的原始种子，不是已完成的 OpenWrt `.config`；下一步先补齐固定 feed
 依赖，再选择 target/profile 并运行 defconfig。本分支不包含 `luci-theme-design`
-源码、`zh_Hans` 翻译源、`99-zx279133-theme` 主题默认脚本或 `luci-i18n-*` token；
-`98-sr1010-defaults` 不强制 `luci.main.lang='zh_cn'`。
+源码包（`package/fxfall/luci-theme-design` 不存在）；`image/routers.mk` 的 SR1010
+shared defaults 不含该主题或 `luci-i18n-*` token。也不存在会切换 Design 主题的
+`99-zx279133-theme` uci-default 脚本；`98-sr1010-defaults` 不强制
+`luci.main.lang='zh_cn'`。两个 LuCI app 源码树不带 `po/zh_Hans` 中文翻译源
+（SQM 的英文 `po/templates/zte-sqm.pot` 保留）。
 
 `target/linux/zte/Makefile` 使用 `DEVICE_TYPE:=router`（官方 OpenWrt router
 默认基线），target 额外默认只有 `kmod-zte-npu`。D840N 的
@@ -49,7 +53,8 @@ overlay 保留 `patches-7.3/` 的历史源码，仅配置
 `sqm-npu-policy`, `zte-client-limits`, `zte-wan-ports`, `autocore`, `cpufreq`,
 `zx-sec-ctl`）以及基础 PON/NPU 驱动、存储工具和最小官方 LuCI/uhttpd。
 最终实际安装 125 个包（124 个可配置包加 `kernel` 包，manifest 125 行），不是
-124 个包；默认不含任何中文 i18n 包，本分支也不含 `luci-theme-design` 源码。
+124 个包；默认不含任何中文 i18n 包。本分支没有 `luci-theme-design` 源码、
+中文翻译源或 `luci-i18n-*` 默认 token。
 GRE、WireGuard、
 IPsec/XFRM、IPIP、ip6tunnel、SIT、VXLAN、nf-nat6 及其 crypto 闭包不默认安装；
 这些可选包/源码仍保留，官方 router 基线按自身依赖选择。
@@ -162,7 +167,11 @@ make -C "$OPENWRT" -j"$JOBS" world V=s
 目录自己的哈希记录，不要将旧候选的哈希套到新构建。最终 ImageBuilder 解包后，
 `make info` 应列出 `skyworth_sk-d840n` 的 25 项默认包；直接
 `make image PROFILE=skyworth_sk-d840n V=s`（无需任何 `PACKAGES` 参数）应退出 0，
-并生成与上表 125 行 world manifest 相同的 manifest。细节见
+并生成与上表 125 行 world manifest 相同的 manifest。第 78 轮在 `00b760` 基线的
+`9b4dff06aa65e57c927ee705a6136a3dc5a1355e` 上已经实际完成
+`target/linux/prepare`、`target/linux/compile`（新增 `REALTEK_PHY_HWMON` 配置
+提示按标准 Kbuild olddefconfig 后）及 `make -j4 world V=s`；world 与 IB 验证结果
+见 [README.md](README.md)。本轮只是真实构建/出图验证，没有刷入设备。细节见
 [IMAGEBUILDER.md](IMAGEBUILDER.md)。
 
 ## 已知边界
@@ -170,22 +179,25 @@ make -C "$OPENWRT" -j"$JOBS" world V=s
 - 本分支只包含 upstream OpenWrt 基线、本 BSP overlay 和 `d840n/` 文档；不包含
   修复前历史候选、构建工作目录、构建产物、镜像、feed 全量源码或私有微码。
 - 最终默认 125 个包（124 个可配置包加 `kernel` 包）包含上述恢复的十个 ZTE
-  硬件工具/UI 与基础 LuCI/uhttpd；不含 i18n，也不含 `luci-theme-design`、
-  `zh_Hans` 翻译源或主题默认脚本；GRE/WireGuard/VXLAN/IPsec/XFRM/IPIP/ip6tunnel/
-  SIT/nf-nat6/crypto 旧可选闭包不在默认中。
+  硬件工具/UI 与基础 LuCI/uhttpd；不含 i18n。本分支没有 `luci-theme-design`
+  源码、中文翻译源或主题默认脚本，也无 `luci-i18n-*` token；GRE/WireGuard/
+  VXLAN/IPsec/XFRM/IPIP/ip6tunnel/SIT/nf-nat6/crypto 旧可选闭包不在默认中。
   `fnoffload` 的 `modinfo` 硬依赖为 `nf_flow_table,npu`，其 DEPENDS 只保留四个
   核心项；不得把可选协议模块误当成硬依赖。
-- 已补齐此前的交付缺口：fork 包含全部四个 ZTE 工具/UI 源码目录以及完整
-  FEEDS 锁表；所有 overlay 文件与最终候选逐字节一致；不含任何 Design 主题源码
-  或翻译源。可选 feed 源（`i2c-tools`、`mdio-tools`、`openssh`、
-  `libpam`、`kmod-mdio-netlink`、Python host 闭包）未默认启用。
-- 常规构建需要获取 OpenWrt/包的上游源码；最终验证以 Linux 6.18.68 和上述
-  OpenWrt main 提交为基线。不要把旧候选日志或哈希当作当前重建结果。
-- 已通过 SSH `sysupgrade` 与普通 `reboot` 复核当前已刷镜像：`uname` 为
-  6.18.68，LuCI 登录/Overview 仍正常，`pon.main.mode=gpon`、`zte-pond` 自动
-  启动；`fnoffload` 加载依赖为 `nf_flow_table,npu`，`zte-wan-ports` 已安装且
-  服务无 `not found`。没有接光纤，carrier=0，也没有声称 PON 数据面或运营商
-  互通验收通过。构建本 BSP 不授权刷写设备、读取真实备份或访问私有校准数据。
+- 此前的 ZTE 工具/UI 源码缺口已补齐：fork 包含全部四个 ZTE 工具/UI 源码目录
+  以及完整 FEEDS 锁表。分支不包含 `luci-theme-design`、`zh_Hans` 翻译源或
+  主题默认脚本；`image/routers.mk` 没有相应主题/`luci-i18n-*` token。可选 feed 源（`i2c-tools`、
+  `mdio-tools`、`openssh`、`libpam`、`kmod-mdio-netlink`、Python host 闭包）
+  未默认启用。
+- 常规构建需要获取 OpenWrt/包的上游源码；最终验证以 Linux 6.18.68 和
+  OpenWrt main `00b7606518cb73f4d8a68eec047efce71434f0d8` 为基线。不要把旧
+  候选日志或哈希当作当前重建结果。
+- 第 78 轮在 Linux 6.18.68 上完成真实构建（`target/linux/prepare`、compile、
+  `make -j4 world V=s` 均成功），并做了 ImageBuilder 无参数出图验证；**未刷入
+  设备**。此前轮 75 的 SSH `sysupgrade`/重启，以及当时的 LuCI、GPON、
+  `fnoffload`/`zte-wan-ports` 服务和无光纤 carrier=0 记录保留为历史，不是本轮
+  的设备复验。没有声称 PON 数据面或运营商互通验收通过。构建本 BSP 不授权
+  刷写设备、读取真实备份或访问私有校准数据。
 
 ## 署名与来源
 
@@ -193,6 +205,8 @@ OpenWrt 6.18 port、适配、验证与文档：Qier LU <lvqier@gmail.com>（git 
 和 deepseek-flash（DeepSeek model，`Co-authored-by`）。
 原始实现 / 上游源码：ZWRT Project，<https://github.com/fxfall/ZWRT>；
 `Source-Commit: b3bbdd69ff3f9d1de95e8ab4d20d217a054fbe67`（评审版本／全量 BSP）、
-`Source-Commit: d8a351989e376e74d902a79430b51c3d828ba9c9`（port/package 快照）。
+`Source-Commit: d8a351989e376e74d902a79430b51c3d828ba9c9`（port/package 快照）、
+`Source-Commit: 770b9f0ccf82e83901a3110f8c9611e4d631b44c`（ZWRT `next`，
+2026-12-28，D840N-relevant rebase）。
 ZWRT 未直接参与本分支的提交，也不是这些提交的 co-author。详见
 [AUTHORS.md](AUTHORS.md) 和 [NOTICE](NOTICE)。

@@ -14,17 +14,22 @@ port are:
 
 - Source-Commit: b3bbdd69ff3f9d1de95e8ab4d20d217a054fbe67 (reviewed full BSP snapshot)
 - Source-Commit: d8a351989e376e74d902a79430b51c3d828ba9c9 (port/package snapshot)
+- Source-Commit: 770b9f0ccf82e83901a3110f8c9611e4d631b44c (ZWRT next, 2026-12-28,
+  D840N-relevant rebase source)
 
 ZWRT Project is the original implementation and upstream source. ZWRT Project
 and the authors of those upstream commits did not directly participate in this
-branch and are not co-authors of its commits. Original copyright and per-file
-license notices are retained in the source files. This branch's modifications
-are intended to remain under the licenses of the files they modify or add.
+branch and are not co-authors of its commits. The source lineage runs from
+`d8a3519` (port snapshot) through `b3bbdd6` (reviewed full BSP snapshot) to
+`770b9f0` (ZWRT next); round 78 carries forward only the D840N-relevant subset
+of that next snapshot. Original copyright and per-file license notices are
+retained in the source files. This branch's modifications are intended to remain
+under the licenses of the files they modify or add.
 
 Upstream and third-party code
 -----------------------------
 This branch is based on OpenWrt main commit
-6940081090f51d46b54afe50891fa724056656e4. OpenWrt and other third-party source
+00b7606518cb73f4d8a68eec047efce71434f0d8. OpenWrt and other third-party source
 files remain subject to their own upstream copyrights and licenses. Optional
 feed sources are not copied into this branch; FEEDS.lock.tsv records their fixed
 revisions and the files needed for the build.
