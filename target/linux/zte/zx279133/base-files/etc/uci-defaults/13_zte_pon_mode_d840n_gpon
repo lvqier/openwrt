@@ -1,0 +1,22 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# SK-D840N has a single UX3361 BOSA accepted in both GPON and XG-PON modes.
+# Prefer GPON on the first boot, but never override a saved mode or another board.
+
+[ -r /proc/device-tree/compatible ] || exit 0
+board="$(tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null | sed -n '1p')"
+[ "$board" = "skyworth,sk-d840n" ] || exit 0
+
+# zte-pon-tools owns this conffile; do not create a partial one if it is absent.
+[ -f /etc/config/pon ] || exit 0
+uci -q get pon.main >/dev/null 2>&1 || exit 0
+
+# The packaged pon.config contains an empty mode until this setting is chosen.
+# Keep any non-empty mode (including a user-selected xgpon) untouched.
+mode="$(uci -q get pon.main.mode 2>/dev/null || true)"
+[ -n "$mode" ] && exit 0
+
+uci -q set pon.main.mode='gpon' || exit 1
+uci -q commit pon || exit 1
+exit 0
