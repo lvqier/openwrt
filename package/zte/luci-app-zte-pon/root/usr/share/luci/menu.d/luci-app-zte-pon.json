@@ -1,6 +1,6 @@
 {
 	"admin/network/zte-pon": {
-		"title": "PON Access",
+		"title": "PON",
 		"order": 35,
 		"action": {
 			"type": "firstchild"
@@ -11,7 +11,7 @@
 		}
 	},
 	"admin/network/zte-pon/status": {
-		"title": "Link & Optical",
+		"title": "Status",
 		"order": 10,
 		"action": {
 			"type": "view",
@@ -19,7 +19,7 @@
 		}
 	},
 	"admin/network/zte-pon/config": {
-		"title": "Parameters",
+		"title": "Configuration",
 		"order": 20,
 		"action": {
 			"type": "view",
@@ -27,7 +27,7 @@
 		}
 	},
 	"admin/network/zte-pon/diagnostics": {
-		"title": "Diagnostics & Backup",
+		"title": "Diagnostics",
 		"order": 30,
 		"action": {
 			"type": "view",
