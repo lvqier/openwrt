@@ -31,7 +31,7 @@ return baseclass.extend({
 			return E('div', { 'class': 'alert-message warning' }, [
 				_('PON status is unavailable.'),
 				' ',
-				E('a', { 'href': '#/admin/network/zte-pon' }, _('Open PON status'))
+				E('a', { 'href': L.url('admin/network/zte-pon/status') }, _('Open PON status'))
 			]);
 		}
 
@@ -61,7 +61,7 @@ return baseclass.extend({
 		table.appendChild(E('tr', { 'class': 'tr' }, [
 			E('td', { 'class': 'td left' }, _('PON management')),
 			E('td', { 'class': 'td left' },
-				E('a', { 'href': '#/admin/network/zte-pon' }, _('Open PON status')))
+				E('a', { 'href': L.url('admin/network/zte-pon/status') }, _('Open PON status')))
 		]));
 
 		return table;
